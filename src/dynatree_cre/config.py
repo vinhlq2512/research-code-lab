@@ -145,6 +145,23 @@ class ExperimentConfig:
 
 
 @dataclass
+class TransferConfig:
+    enabled: bool = False
+    gradient_diagnostic_enabled: bool = False
+    probe_reference_mode: str = "init_snapshot"  # init_snapshot | warmup_snapshot
+    probe_warmup_epochs: int = 3
+    probe_warmup_lr: float = 5.0e-3
+    lookahead_eta: float = 0.05
+    lookahead_step_mode: str = "raw"  # raw | normalized
+    gradient_support_shots: int = 3
+    gradient_query_shots: int = 2
+    zero_grad_threshold: float = 1.0e-10
+    classifier_scale: float = 20.0
+    assignment_policy: str = "semantic"  # semantic | random | direct_transfer | mlp_transfer
+    retain_historical_pairs: bool = False
+
+
+@dataclass
 class DynaTreeConfig:
     method: MethodConfig = field(default_factory=MethodConfig)
     prototype: PrototypeConfig = field(default_factory=PrototypeConfig)
@@ -156,6 +173,7 @@ class DynaTreeConfig:
     loss: LossConfig = field(default_factory=LossConfig)
     training: TrainingConfig = field(default_factory=TrainingConfig)
     experiment: ExperimentConfig = field(default_factory=ExperimentConfig)
+    transfer: TransferConfig = field(default_factory=TransferConfig)
 
     def validate(self) -> None:
         """Enforce strict DynaTree-CRE scientific and MVP invariants."""
@@ -233,6 +251,32 @@ class DynaTreeConfig:
         if self.routing.rerank_score_norm not in ("zscore", "minmax", "none"):
             raise ValueError(f"Unsupported routing.rerank_score_norm: {self.routing.rerank_score_norm}")
 
+        if self.transfer.probe_reference_mode not in ("init_snapshot", "warmup_snapshot"):
+            raise ValueError(
+                f"Unsupported transfer.probe_reference_mode: {self.transfer.probe_reference_mode}"
+            )
+        if self.transfer.lookahead_step_mode not in ("raw", "normalized"):
+            raise ValueError(
+                f"Unsupported transfer.lookahead_step_mode: {self.transfer.lookahead_step_mode}"
+            )
+        if self.transfer.assignment_policy not in (
+            "semantic",
+            "random",
+            "direct_transfer",
+            "mlp_transfer",
+        ):
+            raise ValueError(
+                f"Unsupported transfer.assignment_policy: {self.transfer.assignment_policy}"
+            )
+        if self.transfer.retain_historical_pairs:
+            raise ValueError(
+                "Main TA-DynaTree-CRE forbids retaining historical transfer pairs (rehearsal-free invariant)."
+            )
+        if self.transfer.gradient_support_shots < 1 or self.transfer.gradient_query_shots < 1:
+            raise ValueError("transfer gradient support/query shots must be >= 1.")
+        if float(self.transfer.zero_grad_threshold) <= 0.0:
+            raise ValueError("transfer.zero_grad_threshold must be > 0.")
+
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
@@ -249,6 +293,7 @@ class DynaTreeConfig:
             loss=LossConfig(**raw.get("loss", {})),
             training=TrainingConfig(**raw.get("training", {})),
             experiment=ExperimentConfig(**raw.get("experiment", {})),
+            transfer=TransferConfig(**raw.get("transfer", {})),
         )
         cfg.validate()
         return cfg

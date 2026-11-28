@@ -1,12 +1,12 @@
 # Research Project Status (STATUS.md)
 
 **Master's Thesis Project**: Continual Relation Extraction with Task-Aware Prompt Adaptation (TAPTA / TAPA-CRE)  
-**Active Proposed Method (since 2026-11-27)**: DynaTree-CRE — Dynamic Semantic Prompt Trees for Rehearsal-Free Continual Relation Extraction with Task-Agnostic Routing (Working Title; advances beyond earlier task-level `P0–P5` / `E007–E018`)  
+**Active Proposed Method within TAPTA (since 2026-11-27)**: DynaTree-CRE (`DT-C4.4` is `ACTIVE_REFERENCE`; `TA-DynaTree-CRE` M8 is `PROPOSED_EXPERIMENTAL`)  
 **Execution Policy**: 100% Real-Data Experiments on Google Colab GPU (`device: cuda`)  
-**Last Updated**: 2026-11-27  
-**Current Phase**: DynaTree-CRE MVP (`M0`–`M6`) for TAPTA Thesis — Ready for Colab Gate 5  
-**Active Branch**: `feat/dynatree-cre`  
-**Source of Truth**: `docs/research/README.md`  
+**Last Updated**: 2026-11-29  
+**Current Phase**: M7.0–M7.5 Colab Done (`seed=2021`); M7.6 Confirmatory Pending; **M8.0 Research Preparation Completed**  
+**Active Branch**: `feat/dynatree-cre` (`3b39de6`)  
+**Source of Truth**: `docs/research/README.md` · `docs/research/m8/README.md`  
 
 ---
 
