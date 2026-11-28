@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
+import torch
 
 from src.data.protocol_v1_loader import ProtocolV1Sample
 
@@ -69,3 +70,70 @@ class GradientAffinityReport:
     probe_reference_mode: str = "init_snapshot"
     lookahead_step_mode: str = "raw"
     lookahead_eta: float = 0.05
+
+
+@dataclass
+class ProbeClassifierContext:
+    """Controlled multiclass reference context built strictly from fold support samples."""
+
+    target_relation_id: int
+    candidate_relation_ids: list[int]  # target + fixed current-task negatives (size >= 2)
+    rel_to_slot: dict[int, int]
+    support_by_rel: dict[int, list[ProtocolV1Sample]]
+    init_leaf_prompt: torch.Tensor  # [L, hidden_size], identical across Condition A/B/C
+    init_cluster_prompt: torch.Tensor | None = None  # [L, hidden_size], used only for Condition C singleton control
+    leaf_lr: float = 5.0e-3
+    scale: float = 20.0
+    max_seq_length: int = 128
+    seed: int = 2021
+
+
+@dataclass
+class TransferProbeResult:
+    """Exact per-fold outcome comparing Condition A (Root+Leaf) vs Condition B (Root+Cluster+Leaf)."""
+
+    source_cluster_id: str
+    target_relation_id: int
+    fold_id: int
+    baseline_loss: float
+    inherited_loss: float
+    absolute_transfer: float
+    relative_transfer: float
+    baseline_accuracy: float
+    inherited_accuracy: float
+    adaptation_steps: int
+    runtime_ms: float
+    valid: bool
+    failure_reason: str = ""
+    zero_step_baseline_loss: float | None = None
+    zero_step_inherited_loss: float | None = None
+    zero_step_absolute_transfer: float | None = None
+    singleton_loss: float | None = None
+    singleton_accuracy: float | None = None
+    singleton_absolute_transfer: float | None = None
+    bert_forward_samples: int = 0
+    bert_backward_calls: int = 0
+
+
+@dataclass
+class AggregatedTransferPair:
+    """Mean and fold variance across local folds for a directed pair (C -> r)."""
+
+    source_cluster_id: str
+    target_relation_id: int
+    target_relation_name: str
+    num_valid_folds: int
+    num_total_folds: int
+    mean_baseline_loss: float
+    mean_inherited_loss: float
+    mean_absolute_transfer: float
+    std_absolute_transfer: float
+    mean_relative_transfer: float
+    std_relative_transfer: float
+    mean_baseline_accuracy: float
+    mean_inherited_accuracy: float
+    mean_zero_step_absolute_transfer: float | None
+    mean_singleton_absolute_transfer: float | None
+    total_runtime_ms: float
+    valid: bool
+    fold_results: list[TransferProbeResult] = field(default_factory=list)

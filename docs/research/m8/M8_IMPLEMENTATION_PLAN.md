@@ -10,7 +10,7 @@
 |---|---|---|---|
 | **M8.0** | Repository Audit, Impact Analysis, Related Work Audit, Spec Toán Học, Registry, Decision Record `RD-017`, Test Plan | **Gate 0 & Gate 1** | `COMPLETED` |
 | **M8.1** | `src/dynatree_cre/transfer/` Gradient Affinity (`TA-G1`) & Directional Lookahead (`TA-G2`) + Unit tests + Colab FewRel T1 Diagnostic | Kiểm chứng H1, H2, H3 | `CODE_AND_TESTS_DONE / READY_FOR_COLAB` |
-| **M8.2** | `episode_builder.py` + `DirectTransferProbe` (Condition A/B/C, controlled multiclass classifier, 3-fold 3s/2q) + Colab FewRel T1–T2 Smoke & Runtime Benchmark | **Gate 2** | `PENDING` |
+| **M8.2** | `episode_builder.py` + `DirectTransferProbe` (Condition A/B/C, controlled multiclass classifier, 3-fold 3s/2q) + Colab FewRel T1–T2 Smoke & Runtime Benchmark | **Gate 2** | `CODE_AND_TESTS_DONE / READY_FOR_COLAB` |
 | **M8.3** | `TreeAssignmentPolicy` (`Semantic`, `Random`, `DirectTransfer`), `TA-B0`, `TA-B1`, `TA-B2`, `TA-V1` + Full 8-task FewRel Dev Run (`seed=2021`) | **Gate 3 (Gate A Viability)**: Dừng mở rộng MLP nếu `Case E` | `PENDING` |
 | **M8.4** | `features.py` (6 features + entity-span pooling) + `predictor.py` (`Linear`, `MLP-Semantic`, `MLP-Transfer` 129p) + Grouped Holdout & Prequential Eval | **Gate 4 (MLP Generalization)** | `PENDING` |
 | **M8.5** | `probe_scheduler.py` (`25%/50%/75%/100%` coverage; Random / Semantic Top-M / Predictor-Guided) + Stability Variants (`TA-V6/V7/V8`) + Regret Analysis | **Gate 5 (Compute Benefit)** | `PENDING` |

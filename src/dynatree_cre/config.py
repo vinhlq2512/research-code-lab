@@ -157,6 +157,19 @@ class TransferConfig:
     gradient_query_shots: int = 2
     zero_grad_threshold: float = 1.0e-10
     classifier_scale: float = 20.0
+    # M8.2 Direct cluster transfer probe
+    probe_support_shots: int = 3
+    probe_query_shots: int = 2
+    probe_num_folds: int = 3
+    probe_adaptation_steps: int = 3
+    probe_optimizer: str = "adamw"  # adamw | sgd
+    probe_lr: float = 5.0e-3
+    probe_weight_decay: float = 0.0
+    probe_target: str = "absolute_loss_improvement"  # absolute_loss_improvement | relative_loss_improvement
+    probe_classifier_protocol: str = "shared_probe"  # shared_probe | candidate_ncm
+    probe_include_zero_step: bool = True
+    probe_include_singleton_control: bool = True
+    # Future M8.3-M8.5 defaults
     assignment_policy: str = "semantic"  # semantic | random | direct_transfer | mlp_transfer
     retain_historical_pairs: bool = False
 
@@ -276,6 +289,18 @@ class DynaTreeConfig:
             raise ValueError("transfer gradient support/query shots must be >= 1.")
         if float(self.transfer.zero_grad_threshold) <= 0.0:
             raise ValueError("transfer.zero_grad_threshold must be > 0.")
+        if self.transfer.probe_support_shots < 1 or self.transfer.probe_query_shots < 1 or self.transfer.probe_num_folds < 1:
+            raise ValueError("transfer probe shots and num_folds must be >= 1.")
+        if self.transfer.probe_adaptation_steps < 0:
+            raise ValueError("transfer.probe_adaptation_steps must be >= 0.")
+        if self.transfer.probe_optimizer not in ("adamw", "sgd"):
+            raise ValueError(f"Unsupported transfer.probe_optimizer: {self.transfer.probe_optimizer}")
+        if self.transfer.probe_target not in ("absolute_loss_improvement", "relative_loss_improvement"):
+            raise ValueError(f"Unsupported transfer.probe_target: {self.transfer.probe_target}")
+        if self.transfer.probe_classifier_protocol not in ("shared_probe", "candidate_ncm"):
+            raise ValueError(
+                f"Unsupported transfer.probe_classifier_protocol: {self.transfer.probe_classifier_protocol}"
+            )
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
