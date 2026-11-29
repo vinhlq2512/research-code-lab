@@ -39,12 +39,26 @@ class HierarchicalPromptBank(nn.Module):
         drop_p = float(getattr(config, "leaf_prompt_dropout", 0.0))
         self.leaf_dropout: nn.Dropout | None = nn.Dropout(p=drop_p) if drop_p > 0.0 else None
         self.node_created_task: dict[str, int] = {"root": 0}
+        self.seen_desc_sum: torch.Tensor | None = None
+        self.seen_desc_count: int = 0
         self.register_buffer("_device_anchor", torch.empty(0), persistent=False)
 
     def _apply_leaf_dropout(self, leaf_tensor: torch.Tensor) -> torch.Tensor:
         if self.leaf_dropout is not None and self.training:
             return self.leaf_dropout(leaf_tensor)
         return leaf_tensor
+
+    def _target_leaf_init_norm(self) -> float:
+        eta = float(getattr(self.config, "semantic_init_eta", 0.01))
+        return eta * math.sqrt(float(self.prompt_length * self.hidden_size))
+
+    def _tile_token_embeddings(self, tokens: torch.Tensor) -> torch.Tensor:
+        toks = tokens.detach().to(device="cpu", dtype=torch.float32)
+        if toks.ndim != 2 or toks.size(0) == 0 or toks.size(1) != self.hidden_size:
+            raise ValueError(f"Expected relation token embeddings [K, {self.hidden_size}], got {tuple(toks.shape)}.")
+        k = toks.size(0)
+        idx = torch.tensor([i % k for i in range(self.prompt_length)], dtype=torch.long)
+        return toks[idx]
 
     def _init_tensor(
         self,
@@ -54,6 +68,14 @@ class HierarchicalPromptBank(nn.Module):
     ) -> None:
         if self.config.init_strategy == "zero_leaf" and role == "leaf":
             nn.init.zeros_(tensor)
+        elif self.config.init_strategy == "random_norm_matched" and role == "leaf":
+            with torch.no_grad():
+                g = torch.randn_like(tensor)
+                norm = float(g.norm().item())
+                if norm <= 1e-12:
+                    g.fill_(1.0)
+                    norm = float(g.norm().item())
+                tensor.copy_(g * (self._target_leaf_init_norm() / norm))
         elif self.config.init_strategy == "embedding_stats" and word_embedding_weight is not None:
             with torch.no_grad():
                 std = float(word_embedding_weight.std().clamp(min=1e-4, max=0.05).item())
@@ -68,6 +90,7 @@ class HierarchicalPromptBank(nn.Module):
         tree: DynamicSemanticTree,
         task_id: int,
         word_embedding_weight: torch.Tensor | None = None,
+        relation_token_embeddings: dict[int, torch.Tensor] | None = None,
     ) -> list[str]:
         """Allocate prompt parameters only for newly created tree nodes."""
         if self.root_prompt is not None:
@@ -91,15 +114,43 @@ class HierarchicalPromptBank(nn.Module):
                     self.node_created_task[cid] = int(tree.nodes[cid].created_at_task)
                     created_nodes.append(cid)
 
-        for lid in tree.leaf_ids():
-            if lid not in self.leaf_prompts:
-                param = nn.Parameter(
-                    torch.empty(self.prompt_length, self.hidden_size, device=device)
-                )
+        new_leaf_ids = [lid for lid in tree.leaf_ids() if lid not in self.leaf_prompts]
+        sem_vectors: dict[str, torch.Tensor] = {}
+        if self.config.init_strategy == "semantic_desc" and new_leaf_ids:
+            if relation_token_embeddings is None:
+                raise ValueError("init_strategy='semantic_desc' requires relation_token_embeddings for new relations.")
+            raw_by_lid: dict[str, torch.Tensor] = {}
+            for lid in new_leaf_ids:
+                rel_id = int(tree.nodes[lid].relation_id)
+                if rel_id not in relation_token_embeddings:
+                    raise ValueError(f"Missing relation token embeddings for seen relation {rel_id}.")
+                raw_t = self._tile_token_embeddings(relation_token_embeddings[rel_id])
+                raw_by_lid[lid] = raw_t
+                self.seen_desc_sum = raw_t.clone() if self.seen_desc_sum is None else (self.seen_desc_sum + raw_t)
+                self.seen_desc_count += 1
+            centroid = self.seen_desc_sum / float(self.seen_desc_count)
+            target_norm = self._target_leaf_init_norm()
+            for lid, raw_t in raw_by_lid.items():
+                centered = raw_t - centroid
+                c_norm = float(centered.norm().item())
+                if c_norm <= 1e-12:
+                    g = torch.randn(self.prompt_length, self.hidden_size, dtype=torch.float32)
+                    sem_vectors[lid] = g * (target_norm / max(float(g.norm().item()), 1e-12))
+                else:
+                    sem_vectors[lid] = centered * (target_norm / c_norm)
+
+        for lid in new_leaf_ids:
+            param = nn.Parameter(
+                torch.empty(self.prompt_length, self.hidden_size, device=device)
+            )
+            if lid in sem_vectors:
+                with torch.no_grad():
+                    param.copy_(sem_vectors[lid].to(device=device, dtype=param.dtype))
+            else:
                 self._init_tensor(param, role="leaf", word_embedding_weight=word_embedding_weight)
-                self.leaf_prompts[lid] = param
-                self.node_created_task[lid] = int(tree.nodes[lid].created_at_task)
-                created_nodes.append(lid)
+            self.leaf_prompts[lid] = param
+            self.node_created_task[lid] = int(tree.nodes[lid].created_at_task)
+            created_nodes.append(lid)
 
         return created_nodes
 
@@ -231,6 +282,8 @@ class HierarchicalPromptBank(nn.Module):
             "node_created_task": dict(self.node_created_task),
             "cluster_keys": sorted(self.cluster_prompts.keys()),
             "leaf_keys": sorted(self.leaf_prompts.keys()),
+            "seen_desc_sum": self.seen_desc_sum.tolist() if self.seen_desc_sum is not None else None,
+            "seen_desc_count": int(self.seen_desc_count),
         }
 
     def restore_from_tree_and_state(
@@ -238,6 +291,9 @@ class HierarchicalPromptBank(nn.Module):
     ) -> None:
         """Rebuild ParameterDict keys before loading checkpoint weights."""
         self.node_created_task = dict(extra.get("node_created_task", {"root": 0}))
+        desc_sum = extra.get("seen_desc_sum")
+        self.seen_desc_sum = torch.tensor(desc_sum, dtype=torch.float32) if desc_sum is not None else None
+        self.seen_desc_count = int(extra.get("seen_desc_count", 0))
         dev = self._device_anchor.device
         for cid in extra.get("cluster_keys", tree.cluster_ids()):
             if cid not in self.cluster_prompts:

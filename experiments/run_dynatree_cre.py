@@ -92,6 +92,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--leaf-decorr-lambda", type=float, default=None)
     parser.add_argument("--leaf-decorr-target", type=str, default=None)
     parser.add_argument("--leaf-prompt-dropout", type=float, default=None)
+    parser.add_argument("--init-strategy", type=str, default=None)
+    parser.add_argument("--semantic-init-eta", type=float, default=None)
     parser.add_argument("--backbone-revision", help="Pin the Hugging Face model and tokenizer revision")
     parser.add_argument("--m9-trace", action="store_true", help="Collect pre-clip prompt gradients and support accuracy")
     parser.add_argument("--m9-support-holdout", type=int, choices=range(5), help="Use one of five original support positions for development")
@@ -191,6 +193,10 @@ def main() -> None:
         config.loss.leaf_decorr_target = args.leaf_decorr_target
     if args.leaf_prompt_dropout is not None:
         config.prompt.leaf_prompt_dropout = float(args.leaf_prompt_dropout)
+    if args.init_strategy is not None:
+        config.prompt.init_strategy = args.init_strategy
+    if args.semantic_init_eta is not None:
+        config.prompt.semantic_init_eta = float(args.semantic_init_eta)
     config.validate()
 
     out_dir = Path(config.experiment.output_dir)

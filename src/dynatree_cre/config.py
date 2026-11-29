@@ -64,7 +64,8 @@ class TreeConfig:
 class PromptConfig:
     length: int = 8  # Matches P0-P4 token budget (L=10 configurable)
     composition: str = "residual_addition"
-    init_strategy: str = "normal"  # normal | embedding_stats | zero_leaf
+    init_strategy: str = "normal"  # normal | embedding_stats | zero_leaf | semantic_desc | random_norm_matched
+    semantic_init_eta: float = 0.01
     use_root_prompt: bool = True
     use_cluster_prompts: bool = True
     cluster_prompt_weight: float = 1.0
@@ -260,6 +261,16 @@ class DynaTreeConfig:
         if self.tree.cluster_weighting not in ("equal_relation", "sample_count"):
             raise ValueError(f"Unsupported cluster_weighting: {self.tree.cluster_weighting}")
 
+        if self.prompt.init_strategy not in (
+            "normal",
+            "embedding_stats",
+            "zero_leaf",
+            "semantic_desc",
+            "random_norm_matched",
+        ):
+            raise ValueError(f"Unsupported prompt.init_strategy: {self.prompt.init_strategy}")
+        if not (math.isfinite(float(self.prompt.semantic_init_eta)) and float(self.prompt.semantic_init_eta) > 0.0):
+            raise ValueError("prompt.semantic_init_eta must be finite and > 0.0.")
         if not (math.isfinite(float(self.prompt.cluster_prompt_weight)) and float(self.prompt.cluster_prompt_weight) >= 0.0):
             raise ValueError("prompt.cluster_prompt_weight must be finite and >= 0.0.")
         if not (math.isfinite(float(self.prompt.leaf_prompt_dropout)) and 0.0 <= float(self.prompt.leaf_prompt_dropout) < 1.0):

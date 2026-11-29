@@ -45,6 +45,12 @@ class SyntheticMarkerTokenizer:
         offset = int.from_bytes(digest[:4], "little") % (self._base_vocab_limit - 8)
         return 8 + offset
 
+    def encode(self, text: str, add_special_tokens: bool = True) -> list[int]:
+        ids = [self._token_to_id(tok) for tok in text.split()]
+        if add_special_tokens:
+            return [self.cls_token_id] + ids + [self.sep_token_id]
+        return ids
+
     def __call__(
         self,
         texts: Sequence[str],

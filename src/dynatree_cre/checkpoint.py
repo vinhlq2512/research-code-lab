@@ -138,6 +138,7 @@ def load_dynatree_checkpoint(
             "query_adapter_drift_weight": 5.0,
         },
         "prompt": {
+            "semantic_init_eta": 0.01,
             "cluster_prompt_weight": 1.0,
             "leaf_prompt_dropout": 0.0,
         },

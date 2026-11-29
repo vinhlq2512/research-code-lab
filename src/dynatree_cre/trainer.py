@@ -135,6 +135,21 @@ class DynaTreeContinualTrainer:
         return {int(r): q_desc[i : i + 1].cpu() for i, r in enumerate(rel_ids.tolist())}
 
     @torch.no_grad()
+    def _extract_seen_relation_token_embeddings(self, task: ProtocolV1Task) -> dict[int, torch.Tensor]:
+        """Extract frozen BERT input token embeddings [K, d] strictly for seen current-task names."""
+        tokenizer = self.model.query_encoder.tokenizer
+        word_emb = self.model.query_encoder.encoder.get_input_embeddings().weight.detach().cpu()
+        unk_id = int(getattr(tokenizer, "unk_token_id", None) or 0)
+        by_rel: dict[int, torch.Tensor] = {}
+        for rel_id, rel_name in zip(task.relations, task.relation_names):
+            clean = str(rel_name).replace("_", " ").replace(":", " ").strip()
+            tok_ids = tokenizer.encode(clean, add_special_tokens=False) if clean else []
+            if not tok_ids:
+                tok_ids = [unk_id]
+            by_rel[int(rel_id)] = word_emb[torch.tensor(tok_ids, dtype=torch.long)]
+        return by_rel
+
+    @torch.no_grad()
     def _phase_b_build_prototypes(self, task: ProtocolV1Task) -> dict[int, Any]:
         samples = list(task.train_samples)
         by_rel_q: dict[int, list[torch.Tensor]] = {r: [] for r in task.relations}
@@ -311,8 +326,16 @@ class DynaTreeContinualTrainer:
         if self.model.is_prototype_only:
             return
         word_emb = self.model.query_encoder.encoder.get_input_embeddings().weight
+        rel_tok_embs = (
+            self._extract_seen_relation_token_embeddings(task)
+            if self.config.prompt.init_strategy == "semantic_desc"
+            else None
+        )
         self.model.prompt_bank.synchronize_with_tree(
-            self.model.tree, task_id=task.task_id, word_embedding_weight=word_emb
+            self.model.tree,
+            task_id=task.task_id,
+            word_embedding_weight=word_emb,
+            relation_token_embeddings=rel_tok_embs,
         )
         self.model.prompt_bank.apply_freeze_policy(task_id=task.task_id)
 
@@ -476,6 +499,11 @@ class DynaTreeContinualTrainer:
         frozen_snapshot = self.model.snapshot_frozen_state()
         current_rel_set = set(task.relations)
         current_leaf_ids = [self.model.tree.relation_to_node[r] for r in task.relations]
+        init_leaf_snaps = {
+            lid: self.model.prompt_bank.leaf_prompts[lid].detach().clone().cpu()
+            for lid in current_leaf_ids
+            if lid in self.model.prompt_bank.leaf_prompts
+        }
 
         total_samples_seen = 0
         target_in_topk_hits = 0
@@ -622,9 +650,26 @@ class DynaTreeContinualTrainer:
         )
 
         zero_grad_new_leaf_count = sum(1 for c in leaf_nonzero_grad_counts.values() if c == 0)
+        init_norms = [float(t.norm().item()) for t in init_leaf_snaps.values()]
+        post_norms = [
+            float(self.model.prompt_bank.leaf_prompts[lid].detach().cpu().norm().item())
+            for lid in init_leaf_snaps
+        ]
+        init_post_cos = []
+        for lid, t0 in init_leaf_snaps.items():
+            t1 = self.model.prompt_bank.leaf_prompts[lid].detach().cpu()
+            if float(t0.norm().item()) > 1e-12 and float(t1.norm().item()) > 1e-12:
+                init_post_cos.append(float(F.cosine_similarity(t0.reshape(-1), t1.reshape(-1), dim=0).item()))
         return {
             "final_loss": float(last_loss),
             "epoch_losses": epoch_losses,
+            "leaf_init_stats": {
+                "strategy": self.config.prompt.init_strategy,
+                "eta": float(self.config.prompt.semantic_init_eta),
+                "mean_init_norm": float(np.mean(init_norms)) if init_norms else 0.0,
+                "mean_post_norm": float(np.mean(post_norms)) if post_norms else 0.0,
+                "mean_init_to_post_cosine": float(np.mean(init_post_cos)) if init_post_cos else None,
+            },
             "trainable_param_count": trainable_param_count,
             "train_target_in_topk_rate": (
                 float(target_in_topk_hits / total_samples_seen) if total_samples_seen > 0 else 0.0
