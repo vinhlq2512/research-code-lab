@@ -23,7 +23,7 @@ Chọn shortlist theo Whole T8, sau đó AIA và forgetting, ưu tiên cấu hì
 
 ## Chạy trên Colab
 
-Mở `notebooks/m9_1_colab_fusion_calibration_seed2021.ipynb` bằng **File → Upload notebook**, chọn runtime CPU. Notebook gọi `experiments/calibrate_m9_fusion.py` với JSON trong `configs/dynatree_cre`. Source ZIP đóng gói hai tệp này để Colab chạy được khi source chưa được push. Dùng thư mục M9.0 có sẵn trên Drive hoặc tải lên `m9_0_colab_results.zip` nếu chạy từ cache đã tải về trước đó.
+Mở `notebooks/m9_1_colab_fusion_calibration_seed2021.ipynb` bằng **File → Upload notebook**, chọn runtime CPU. Notebook gọi `experiments/calibrate_m9_fusion.py` với JSON trong `configs/dynatree_cre`. Notebook tải hai tệp từ GitHub tại commit `1e7b4f0ebd32ae648f01f0ae3ce0bdef7a181448` và kiểm tra SHA‑256 trước khi chạy. Source ZIP là phương án dự phòng. Dùng thư mục M9.0 có sẵn trên Drive hoặc tải lên `m9_0_colab_results.zip` nếu chạy từ cache đã tải về trước đó.
 
 Cell cuối tải `m9_1_colab_results.zip` theo mẫu M7/M8. Kết quả trên Drive nằm dưới `CRE-Research/experiments/M9/M9.1/support_fold_4/seed_2021/`. Mỗi lượt có thư mục riêng. Không có training, checkpoint mới hay GPU. Chi phí dự kiến là dưới một phút sau khi đọc files và mount Drive.
 
