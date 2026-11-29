@@ -245,8 +245,10 @@ def test_w_v0_inference_only_mismatch_diagnostic(tmp_path: Path) -> None:
     metrics = DynaTreeContinualTrainer(
         model, cfg, stream, output_dir=run_dir, run_id="base", git_info={"commit": "test"}
     ).run()
-    # Save a checkpoint representing legacy M9.0 payload without cluster_prompt_weight
     ckpt = run_dir / "checkpoints/after_T2/state.pt"
+    payload = torch.load(ckpt, map_location="cpu", weights_only=False)
+    payload["config"]["prompt"].pop("cluster_prompt_weight")
+    torch.save(payload, ckpt)
     set_deterministic_seed(2021)
     fresh_model = DynaTreeCREModel(cfg)
     result_w1 = evaluate_checkpoint_with_cluster_weight(
@@ -258,13 +260,16 @@ def test_w_v0_inference_only_mismatch_diagnostic(tmp_path: Path) -> None:
         model=fresh_model,
     )
     assert math.isclose(result_w1["summary"]["fused_accuracy"], metrics["final_ncm_whole_accuracy"], rel_tol=0, abs_tol=1e-12)
-    result_w0 = evaluate_checkpoint_with_cluster_weight(
-        checkpoint_path=ckpt,
-        saved_config=cfg,
-        stream=stream,
-        stage=1,
-        cluster_weight_override=0.0,
-        model=fresh_model,
-    )
-    assert result_w0["evaluation_role"] == "inference_only_mismatch_diagnostic"
-    assert result_w0["prompt_statistics"]["cluster_prompt_weight"] == 0.0
+    for weight in (0.0, 0.25):
+        result = evaluate_checkpoint_with_cluster_weight(
+            checkpoint_path=ckpt,
+            saved_config=cfg,
+            stream=stream,
+            stage=1,
+            cluster_weight_override=weight,
+            model=fresh_model,
+        )
+        assert result["evaluation_role"] == "inference_only_mismatch_diagnostic"
+        assert result["prompt_statistics"]["cluster_prompt_weight"] == weight
+    assert cfg.prompt.cluster_prompt_weight == 1.0
+    assert fresh_model.prompt_bank.config is cfg.prompt

@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -43,7 +44,6 @@ def evaluate_checkpoint_with_cluster_weight(
     eval_model = model or DynaTreeCREModel(
         saved_config, local_files_only=local_files_only, backbone_revision=backbone_revision
     )
-    eval_model.prompt_bank.config.cluster_prompt_weight = float(saved_config.prompt.cluster_prompt_weight)
     load_dynatree_checkpoint(
         ckpt_path=checkpoint_path,
         model=eval_model,
@@ -51,11 +51,16 @@ def evaluate_checkpoint_with_cluster_weight(
         dataset_fingerprint=stream.dataset_fingerprint,
         task_order_fingerprint=stream.task_order_fingerprint,
     )
-    eval_model.prompt_bank.config.cluster_prompt_weight = float(cluster_weight_override)
-    eval_model.eval()
-    records = collect_stage_diagnostics(eval_model, stream, stage)
-    summary = summarize_candidate_records(records)
-    p_stats = prompt_statistics(eval_model, {})
+    # The prompt bank can share its config with saved_config during a sweep.
+    prompt_config = eval_model.prompt_bank.config
+    eval_model.prompt_bank.config = replace(prompt_config, cluster_prompt_weight=float(cluster_weight_override))
+    try:
+        eval_model.eval()
+        records = collect_stage_diagnostics(eval_model, stream, stage)
+        summary = summarize_candidate_records(records)
+        p_stats = prompt_statistics(eval_model, {})
+    finally:
+        eval_model.prompt_bank.config = prompt_config
     return {
         "evaluation_role": "inference_only_mismatch_diagnostic",
         "note": "W-V0: stored prompted NCM prototypes and cosine head remain from training at w=1.0; use consistent retraining for candidate selection.",
