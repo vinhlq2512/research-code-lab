@@ -23,7 +23,9 @@ from src.dynatree_cre.tree import DynamicSemanticTree
 class DynaTreeCREModel(nn.Module):
     """Unified model orchestrating stationary queries, semantic prompt tree, and dual heads."""
 
-    def __init__(self, config: DynaTreeConfig, local_files_only: bool = True) -> None:
+    def __init__(
+        self, config: DynaTreeConfig, local_files_only: bool = True, *, backbone_revision: str | None = None
+    ) -> None:
         super().__init__()
         config.validate()
         self.config = config
@@ -33,6 +35,7 @@ class DynaTreeCREModel(nn.Module):
             representation_strategy=config.prototype.representation_strategy,
             device=config.training.device,
             local_files_only=local_files_only,
+            revision=backbone_revision,
         )
         self.device = self.query_encoder.target_device
         self.rep_dim = self.query_encoder.rep_dim
@@ -146,6 +149,8 @@ class DynaTreeCREModel(nn.Module):
         e2_indices: torch.Tensor,
         strategy_override: str | None = None,
         gold_relation_ids: torch.Tensor | None = None,
+        *,
+        capture_retrieval_scores: bool = False,
     ) -> dict[str, Any]:
         """Run full query -> router -> prompt composition -> prompted encoder -> cosine logits."""
         raw_q = self.encode_stationary_queries(input_ids, attention_mask, e1_indices, e2_indices)
@@ -183,6 +188,7 @@ class DynaTreeCREModel(nn.Module):
                 raw_q=raw_q,
                 transformed_q=transformed_q,
                 retrieval_q=retrieval_q,
+                capture_retrieval_scores=capture_retrieval_scores,
             )
 
         _, _, leaf_ret, cluster_ret, analytic_scores = self.get_retrieval_context(raw_q)
@@ -266,6 +272,8 @@ class DynaTreeCREModel(nn.Module):
         raw_q: torch.Tensor | None = None,
         transformed_q: torch.Tensor | None = None,
         retrieval_q: torch.Tensor | None = None,
+        *,
+        capture_retrieval_scores: bool = False,
     ) -> dict[str, Any]:
         """Execute M7.4 Stages 1-6: Retrieve Top-K, forward per-candidate prompts, and fuse."""
         if raw_q is None:
@@ -368,6 +376,20 @@ class DynaTreeCREModel(nn.Module):
             ordered_relation_ids=ordered_rel_ids,
             ordered_cluster_ids=ordered_cluster_ids,
         )
+        details = {
+            "cand_rel_ids": cand_rel_ids,
+            "ret_scores": cand_ret_scores,
+            "prompt_cos_scores": prompt_cos_scores,
+            "prompt_ncm_scores": prompt_ncm_scores,
+        }
+        if capture_retrieval_scores:
+            flat_scores, *_ = self.router.compute_retrieval_scores(
+                queries=retrieval_q, tree=self.tree, strategy_override="flat_soft_topk",
+                leaf_protos_override=leaf_ret,
+            )
+            details["raw_leaf_scores"] = flat_scores
+            details["retrieval_scores"] = raw_scores
+
         return {
             "raw_queries": raw_q,
             "transformed_queries": transformed_q,
@@ -376,12 +398,7 @@ class DynaTreeCREModel(nn.Module):
             "ncm_logits": full_ncm_logits,
             "ordered_relation_ids": cls_ordered,
             "routing": routing,
-            "rerank_details": {
-                "cand_rel_ids": cand_rel_ids,
-                "ret_scores": cand_ret_scores,
-                "prompt_cos_scores": prompt_cos_scores,
-                "prompt_ncm_scores": prompt_ncm_scores,
-            },
+            "rerank_details": details,
         }
 
     def trainable_parameter_groups(self) -> list[dict[str, Any]]:

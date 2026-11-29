@@ -56,6 +56,8 @@ class DynaTreeContinualTrainer:
         output_dir: str | Path | None = None,
         run_id: str = "run_001",
         git_info: dict[str, Any] | None = None,
+        *,
+        collect_prompt_gradients: bool = False,
     ) -> None:
         self.model = model
         self.config = config
@@ -63,6 +65,7 @@ class DynaTreeContinualTrainer:
         self.output_dir = Path(output_dir or config.experiment.output_dir)
         self.run_id = run_id
         self.git_info = git_info or {}
+        self.collect_prompt_gradients = collect_prompt_gradients
 
         num_tasks = len(stream.tasks)
         self.cosine_matrix = PerformanceMatrix(
@@ -433,6 +436,17 @@ class DynaTreeContinualTrainer:
         total_exec_steps = 0
         last_loss = 0.0
 
+        gradient_steps: dict[str, list[float]] = {}
+        gradient_groups: dict[str, list[nn.Parameter]] = {}
+        if self.collect_prompt_gradients:
+            bank = self.model.prompt_bank
+            gradient_groups = {
+                "root": [bank.root_prompt] if bank.root_prompt is not None else [],
+                "cluster": list(bank.cluster_prompts.values()),
+                "leaf": list(bank.leaf_prompts.values()),
+            }
+            gradient_steps = {name: [] for name in gradient_groups}
+
         self.model.prompt_bank.train()
         self.model.classifier.train()
         self.model.query_encoder.eval()
@@ -477,6 +491,10 @@ class DynaTreeContinualTrainer:
                         out["routing"].selected_relation_ids.detach().cpu().tolist() if has_routing else []
                     )
                 loss.backward()
+                for name, group in gradient_groups.items():
+                    norms = [p.grad.detach().norm() for p in group if p.requires_grad and p.grad is not None]
+                    if norms:
+                        gradient_steps[name].append(torch.stack(norms).norm().item())
 
                 # Track routing recall and zero-grad prompt steps during training
                 if has_routing:
@@ -528,6 +546,13 @@ class DynaTreeContinualTrainer:
             "train_zero_prompt_grad_steps": int(zero_prompt_grad_steps),
             "train_zero_grad_new_leaf_count": int(zero_grad_new_leaf_count),
             "total_train_steps": int(total_exec_steps),
+            **({"prompt_gradient_norms": {
+                name: {
+                    "steps_with_gradient": len(norms),
+                    "mean_preclip_l2": float(np.mean(norms)) if norms else None,
+                    "max_preclip_l2": max(norms) if norms else None,
+                } for name, norms in gradient_steps.items()
+            }} if gradient_groups else {}),
         }
 
     @torch.no_grad()
@@ -535,9 +560,11 @@ class DynaTreeContinualTrainer:
         self,
         eval_task: ProtocolV1Task,
         strategy_override: str | None = None,
+        *,
+        use_current_support: bool = False,
     ) -> dict[str, Any]:
         self.model.eval()
-        samples = list(eval_task.test_samples)
+        samples = list(eval_task.train_samples if use_current_support else eval_task.test_samples)
         bs = self.config.training.eval_batch_size
 
         true_rels: list[int] = []
@@ -793,6 +820,7 @@ class DynaTreeContinualTrainer:
         self.config.save_yaml(self.output_dir / "resolved_config.yaml")
 
         start_task = 0
+        previous_peak_memory = 0
         if resume_from is not None:
             payload = load_dynatree_checkpoint(
                 ckpt_path=Path(resume_from),
@@ -802,12 +830,21 @@ class DynaTreeContinualTrainer:
                 task_order_fingerprint=self.stream.task_order_fingerprint,
             )
             start_task = int(payload["completed_task_id"]) + 1
+            if self.collect_prompt_gradients:
+                self.run_id = payload["run_id"]
             m_state = payload.get("matrices_state", {})
             if "cosine" in m_state:
                 self.cosine_matrix = PerformanceMatrix.from_dict(m_state["cosine"])
             if "ncm" in m_state:
                 self.ncm_matrix = PerformanceMatrix.from_dict(m_state["ncm"])
             self.stage_records = list(payload.get("stage_records", []))
+            if self.stage_records:
+                self.stage_records[-1]["checkpoint_bytes"] = Path(resume_from).stat().st_size
+                if self.collect_prompt_gradients:
+                    counters = self.stage_records[-1]["trace_resource_counters"]
+                    self.model.query_encoder.stationary_forward_samples = counters["stationary_forward_samples"]
+                    self.model.query_encoder.prompted_forward_samples = counters["prompted_forward_samples"]
+                    previous_peak_memory = counters["peak_allocated_bytes"]
 
         prev_cluster_protos: dict[str, np.ndarray] = {}
         if self.model.tree.initialized:
@@ -827,6 +864,8 @@ class DynaTreeContinualTrainer:
             # Phase B: Build new relation prototypes
             new_protos = self._phase_b_build_prototypes(task)
             self._last_adapter_stats = self._train_query_adapter_phase(task)
+            if self.collect_prompt_gradients:
+                self._last_rel_tensors.clear()
 
             # Phase C: Update Dynamic Semantic Prompt Tree (via Semantic or M8 Transfer Policy)
             transfer_summary_dict: dict[str, Any] | None = None
@@ -874,6 +913,10 @@ class DynaTreeContinualTrainer:
             train_stats = self._phase_e_train_task(task)
             train_time = time.perf_counter() - t_start
 
+            if self.collect_prompt_gradients:
+                support_eval = self._evaluate_single_task(task, use_current_support=True)
+                train_stats["postfit_current_support_accuracy"] = support_eval["ncm_acc"]
+
             # Phase F: Evaluate all seen tasks
             eval_stats = self._phase_f_evaluate_seen(task_id)
 
@@ -893,6 +936,13 @@ class DynaTreeContinualTrainer:
                 "eval_stats": eval_stats,
                 "memory_bytes": self.model.memory_breakdown_bytes(),
             }
+            if self.collect_prompt_gradients:
+                peak = torch.cuda.max_memory_allocated(self.model.device) if self.model.device.type == "cuda" else 0
+                stage_rec["trace_resource_counters"] = {
+                    "stationary_forward_samples": int(self.model.query_encoder.stationary_forward_samples),
+                    "prompted_forward_samples": int(self.model.query_encoder.prompted_forward_samples),
+                    "peak_allocated_bytes": max(previous_peak_memory, peak),
+                }
             if transfer_summary_dict is not None:
                 stage_rec["transfer_summary"] = transfer_summary_dict
             self.stage_records.append(stage_rec)
@@ -911,6 +961,7 @@ class DynaTreeContinualTrainer:
                     "ncm": self.ncm_matrix.to_dict(),
                 },
                 stage_records=self.stage_records,
+                write_checksum=self.collect_prompt_gradients,
             )
             stage_rec["checkpoint_bytes"] = int(ckpt_path.stat().st_size)
 
@@ -979,7 +1030,7 @@ class DynaTreeContinualTrainer:
             "backbone_params_frozen": int(sum(p.numel() for p in self.model.query_encoder.parameters())),
             "total_persistent_adapter_and_state_params": total_persistent_params,
             "memory_bytes": final_stage["memory_bytes"],
-            "peak_memory_bytes": peak_mem,
+            "peak_memory_bytes": max(previous_peak_memory, peak_mem),
             "final_checkpoint_bytes": final_stage["checkpoint_bytes"],
             "total_train_time_sec": float(sum(r["train_time_sec"] for r in self.stage_records)),
             "total_eval_time_sec": float(sum(r["eval_stats"]["eval_time_sec"] for r in self.stage_records)),

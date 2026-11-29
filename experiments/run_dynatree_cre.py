@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -30,7 +31,10 @@ def get_git_info() -> dict[str, Any]:
         branch = subprocess.check_output(
             ["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=REPO_ROOT, text=True
         ).strip()
-        return {"commit": commit, "branch": branch}
+        info = {"commit": commit, "branch": branch}
+        if patch := os.environ.get("CRE_M9_PATCH_SHA"):
+            info["source_patch_sha256"] = patch
+        return info
     except Exception as exc:
         return {"error": str(exc)}
 
@@ -81,6 +85,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--probe-num-folds", type=int, default=None)
     parser.add_argument("--rejected-fallback-policy", type=str, default=None)
     parser.add_argument("--random-create-prob", type=float, default=None)
+    parser.add_argument("--backbone-revision", help="Pin the Hugging Face model and tokenizer revision")
+    parser.add_argument("--m9-trace", action="store_true", help="Collect pre-clip prompt gradients and support accuracy")
+    parser.add_argument("--m9-support-holdout", type=int, choices=range(5), help="Use one of five original support positions for development")
     parser.add_argument("--resume-from", type=str, default=None, help="Checkpoint state.pt to resume from")
     parser.add_argument("--allow-hub-download", action="store_true", help="Allow HF hub download if not cached")
     return parser.parse_args()
@@ -186,7 +193,36 @@ def main() -> None:
         max_test_samples_per_task=args.max_test_samples_per_task,
     )
 
-    model = DynaTreeCREModel(config, local_files_only=not args.allow_hub_download)
+    git_info = get_git_info()
+    if args.backbone_revision:
+        git_info["backbone_revision"] = args.backbone_revision
+    if args.m9_support_holdout is not None:
+        if not args.m9_trace:
+            raise ValueError("--m9-support-holdout requires --m9-trace.")
+        from src.dynatree_cre.error_analysis import build_support_holdout_stream
+
+        stream = build_support_holdout_stream(stream, args.m9_support_holdout)
+        git_info["support_holdout_index"] = args.m9_support_holdout
+
+    if args.m9_trace:
+        from src.dynatree_cre.error_analysis import audit_split_overlap
+        from src.dynatree_cre.trainer import set_deterministic_seed
+
+        overlap = audit_split_overlap(stream)
+        if overlap["unique_marked_inputs"]:
+            raise ValueError(f"M9 train/evaluation split overlap: {overlap}")
+        if config.prototype.encoder != "synthetic_tiny" and not args.backbone_revision:
+            raise ValueError("M9 traces require --backbone-revision.")
+        if args.resume_from is not None:
+            from src.dynatree_cre.error_analysis import verify_m9_resume
+
+            path = REPO_ROOT / args.resume_from
+            verify_m9_resume(path, config, stream, git_info)
+        set_deterministic_seed(config.experiment.seed)
+
+    model = DynaTreeCREModel(
+        config, local_files_only=not args.allow_hub_download, backbone_revision=args.backbone_revision
+    )
     run_id = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     trainer = DynaTreeContinualTrainer(
         model=model,
@@ -194,7 +230,8 @@ def main() -> None:
         stream=stream,
         output_dir=out_dir,
         run_id=run_id,
-        git_info=get_git_info(),
+        git_info=git_info,
+        collect_prompt_gradients=args.m9_trace,
     )
 
     resume_path = None

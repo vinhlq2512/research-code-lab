@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import random
+from tempfile import NamedTemporaryFile
 from pathlib import Path
 from typing import Any
 
@@ -64,6 +65,8 @@ def save_dynatree_checkpoint(
     run_id: str,
     matrices_state: dict[str, Any] | None = None,
     stage_records: list[dict[str, Any]] | None = None,
+    *,
+    write_checksum: bool = False,
 ) -> Path:
     """Persist full resumable state without storing raw historical training samples."""
     ckpt_dir = output_dir / "checkpoints" / f"after_T{completed_task_id + 1}"
@@ -82,7 +85,24 @@ def save_dynatree_checkpoint(
         "stage_records": stage_records or [],
     }
     ckpt_path = ckpt_dir / "state.pt"
-    torch.save(payload, ckpt_path)
+    if write_checksum:
+        # Publish a complete checkpoint before publishing its integrity marker.
+        # A stale/missing marker forces recovery from the previous completed task.
+        marker = ckpt_path.with_suffix(".sha256")
+        with NamedTemporaryFile(dir=ckpt_dir, prefix=".state-", delete=False) as handle:
+            temp_path = Path(handle.name)
+        try:
+            with temp_path.open("wb") as handle:
+                torch.save(payload, handle)
+            digest = file_sha256(temp_path)
+            marker.unlink(missing_ok=True)
+            temp_path.replace(ckpt_path)
+            temp_path.write_text(digest + "\n", encoding="ascii")
+            temp_path.replace(marker)
+        finally:
+            temp_path.unlink(missing_ok=True)
+    else:
+        torch.save(payload, ckpt_path)
     return ckpt_path
 
 
