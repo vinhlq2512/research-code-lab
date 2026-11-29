@@ -986,6 +986,59 @@ experiments:
       notebook_path: notebooks/m9_5_colab_residual_reg_seed2021.ipynb
       report: docs/research/m9/M9_5_RESIDUAL_REG.md
 
+  - id: M9.6-P-prototype-quality-screening
+    title: M9.6 — Sàng lọc Prototype Quality (P-AFTER, P-WEIGHT, P-SEM, P-HIER)
+    method: dynatree_cre
+    execution_mode: google_colab_gpu
+    status: completed_real
+    date: '2026-11-29'
+    evaluation_role: development_support_holdout
+    git_commit: cbdaae4
+    dataset_fingerprint: 9d4ade6ae00ad2ee170d1ac59b06f426856e018242e320e45e80066de1714ce6
+    task_order_fingerprint: ab4bc736aa47a016d16e488ffac55c2724b952eff38cd51a2b2b5ecd78abbc87
+    hardware:
+      gpu: Tesla T4
+    results:
+      reference_dt_c4_4_t8_whole: 0.5875
+      reference_dt_c4_4_recall_at_5: 0.8625
+      variants:
+        P-AFTER:
+          run_id: 20261129T160911Z
+          final_ncm_whole_accuracy: 0.5875
+          average_incremental_accuracy: 0.639360119047619
+          average_forgetting: 0.12857142857142856
+          recall_at_5: 0.8625
+          conditional_rerank_ncm_accuracy: 0.6811594202898551
+        P-WEIGHT:
+          run_id: 20261129T161248Z
+          final_ncm_whole_accuracy: 0.5625
+          average_incremental_accuracy: 0.6752232142857144
+          average_forgetting: 0.2
+          recall_at_5: 0.8375
+          conditional_rerank_ncm_accuracy: 0.6716417910447762
+        P-SEM:
+          run_id: 20261129T161632Z
+          final_ncm_whole_accuracy: 0.575
+          average_incremental_accuracy: 0.6541666666666667
+          average_forgetting: 0.1571428571428571
+          recall_at_5: 0.9125
+          conditional_rerank_ncm_accuracy: 0.6301369863013698
+        P-HIER:
+          run_id: 20261129T162016Z
+          final_ncm_whole_accuracy: 0.575
+          average_incremental_accuracy: 0.6357142857142857
+          average_forgetting: 0.12857142857142856
+          recall_at_5: 0.8625
+          conditional_rerank_ncm_accuracy: 0.6666666666666666
+    research_decision: REJECT
+    artifacts:
+      results_dir: runs/m9_6_colab_results/support_fold_4/seed_2021
+      summary_json: runs/m9_6_colab_results/support_fold_4/seed_2021/comparison_summary.json
+      zip_bundle: m9_6_colab_results.zip
+      zip_sha256: c363e45515a2f0adf19a142065123e8a30247aadeeddaee87572a3e5939caeae
+      notebook_path: notebooks/m9_6_colab_prototype_quality_seed2021.ipynb
+      report: docs/research/m9/M9_6_PROTOTYPE_QUALITY.md
+
 
 
 

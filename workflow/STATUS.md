@@ -4,8 +4,8 @@
 **Active Proposed Method within TAPTA (since 2026-11-27)**: DynaTree-CRE (`DT-C4.4` is `ACTIVE_REFERENCE`; M8 `TA-DynaTree-CRE` concluded at Gate A / `Case E`)  
 **Execution Policy**: 100% Real-Data Experiments on Google Colab GPU (`device: cuda`)  
 **Last Updated**: 2026-11-29  
-**Current Phase**: M9.0–M9.5 Dev Fold 4 Screening Done (`M9.1`/`M9.5 R-L2` `NEEDS_MORE_EVIDENCE`, `M9.2`/`M9.4`/`Decorr`/`Dropout` `REJECT`); FewRel Disjoint Closed (`RD-019`) -> Next: **`M9.6 / P` (Prototype Quality)** or **`M9.9 / M7.6` Confirmation**  
-**Active Branch**: `feat/dynatree-cre` (`4166035`)  
+**Current Phase**: M9.0–M9.6 Dev Fold 4 Screening Completed (`DT-C4.4` remains `ACTIVE_REFERENCE`; `P-SEM` lifted `R@5` to `91.25%` but none beat `DT-C4.4` cleanly on T8+Gates); FewRel Disjoint Closed (`RD-019`) -> Next: Optional `M9.3 / M9.7` or **`M9.9 / M7.6` Confirmation Multi-Seed**  
+**Active Branch**: `feat/dynatree-cre` (`cbdaae4`)  
 **Source of Truth**: `docs/research/README.md` · `docs/research/m8/README.md` · `docs/research/m9/README.md`  
 
 ---
