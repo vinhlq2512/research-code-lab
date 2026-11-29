@@ -22,6 +22,7 @@ from src.dynatree_cre.checkpoint import (
 )
 from src.dynatree_cre.config import DynaTreeConfig
 from src.dynatree_cre.diagnostic import compute_m7_routing_decomposition
+from src.dynatree_cre.losses import compute_candidate_margin_loss
 from src.dynatree_cre.query_adapter import supervised_contrastive_loss
 from src.dynatree_cre.transfer.assignment_policy import build_assignment_policy
 from src.dynatree_cre.metrics import (
@@ -325,7 +326,12 @@ class DynaTreeContinualTrainer:
         self.model.classifier.expand_for_task(sorted(task.relations), init_vectors=init_vecs)
 
     def _train_step_candidate_rerank(
-        self, batch: dict[str, torch.Tensor], rel_ids: torch.Tensor
+        self,
+        batch: dict[str, torch.Tensor],
+        rel_ids: torch.Tensor,
+        *,
+        current_task_id: int = 0,
+        margin_stats_out: list[dict[str, float | int]] | None = None,
     ) -> tuple[torch.Tensor, list[list[int]]]:
         """Candidate-aware training: global CE on P_{r_true} + candidate CE over {r_true} U hard negs."""
         input_ids = batch["input_ids"]
@@ -396,9 +402,33 @@ class DynaTreeContinualTrainer:
         )
         all_w = F.normalize(self.model.classifier._all_weights(), p=2, dim=-1, eps=1e-12)
         cand_w = all_w[cand_slots]  # [B, M, D]
-        cand_logits = self.model.classifier.scale * (cand_z_norm * cand_w).sum(dim=-1)
+        cand_cos = (cand_z_norm * cand_w).sum(dim=-1)
+        cand_logits = self.model.classifier.scale * cand_cos
         loss_cand = F.cross_entropy(cand_logits, torch.zeros(bsz, dtype=torch.long, device=device))
-        return 0.5 * loss_global + 0.5 * loss_cand, ret_topk_rels
+        total_loss = 0.5 * loss_global + 0.5 * loss_cand
+
+        margin_w = float(self.config.loss.candidate_margin_weight)
+        if margin_w > 0.0:
+            rel_to_cluster = {
+                rel: self.model.tree.nodes[lid].parent_id
+                for rel, lid in self.model.tree.relation_to_node.items()
+            }
+            loss_margin, m_stats = compute_candidate_margin_loss(
+                cand_cos,
+                train_cands=train_cands,
+                margin=float(self.config.loss.candidate_margin),
+                strategy=self.config.loss.candidate_margin_strategy,
+                current_task_id=current_task_id,
+                relation_to_cluster=rel_to_cluster,
+                relation_to_task=self.stream.relation_to_task,
+                focal_gamma=float(self.config.loss.candidate_margin_focal_gamma),
+                scale=float(self.model.classifier.scale),
+            )
+            total_loss = total_loss + margin_w * loss_margin
+            if margin_stats_out is not None:
+                margin_stats_out.append({"loss": float(loss_margin.item()), **m_stats})
+
+        return total_loss, ret_topk_rels
 
     def _phase_e_train_task(self, task: ProtocolV1Task) -> dict[str, Any]:
         if self.model.is_prototype_only:
@@ -438,6 +468,7 @@ class DynaTreeContinualTrainer:
 
         gradient_steps: dict[str, list[float]] = {}
         gradient_groups: dict[str, list[nn.Parameter]] = {}
+        margin_step_stats: list[dict[str, float | int]] = []
         if self.collect_prompt_gradients:
             bank = self.model.prompt_bank
             gradient_groups = {
@@ -473,7 +504,12 @@ class DynaTreeContinualTrainer:
 
                 optimizer.zero_grad()
                 if self.config.routing.inference_mode == "candidate_rerank" and strategy_override is None:
-                    loss, topk_lists = self._train_step_candidate_rerank(batch, rel_ids)
+                    loss, topk_lists = self._train_step_candidate_rerank(
+                        batch,
+                        rel_ids,
+                        current_task_id=task.task_id,
+                        margin_stats_out=margin_step_stats,
+                    )
                     has_routing = True
                 else:
                     out = self.model.forward_batch(
@@ -546,6 +582,16 @@ class DynaTreeContinualTrainer:
             "train_zero_prompt_grad_steps": int(zero_prompt_grad_steps),
             "train_zero_grad_new_leaf_count": int(zero_grad_new_leaf_count),
             "total_train_steps": int(total_exec_steps),
+            **({"candidate_margin": {
+                "weight": float(self.config.loss.candidate_margin_weight),
+                "margin": float(self.config.loss.candidate_margin),
+                "strategy": self.config.loss.candidate_margin_strategy,
+                "steps": len(margin_step_stats),
+                "mean_loss": float(np.mean([s["loss"] for s in margin_step_stats])),
+                "mean_hardest_margin": float(np.mean([s["mean_hardest_margin"] for s in margin_step_stats])),
+                "mean_violation_rate": float(np.mean([s["violation_rate"] for s in margin_step_stats])),
+                "mean_active_pairs": float(np.mean([s["active_pairs"] for s in margin_step_stats])),
+            }} if margin_step_stats else {}),
             **({"prompt_gradient_norms": {
                 name: {
                     "steps_with_gradient": len(norms),

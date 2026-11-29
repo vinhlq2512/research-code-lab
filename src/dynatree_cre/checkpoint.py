@@ -139,6 +139,12 @@ def load_dynatree_checkpoint(
         "prompt": {
             "cluster_prompt_weight": 1.0,
         },
+        "loss": {
+            "candidate_margin_weight": 0.0,
+            "candidate_margin": 0.10,
+            "candidate_margin_strategy": "hardest_1",
+            "candidate_margin_focal_gamma": 2.0,
+        },
         "routing": {
             "cluster_size_eta": 0.0,
             "hybrid_cluster_gamma": 0.0,

@@ -116,6 +116,10 @@ class LossConfig:
     routing_distillation: bool = False
     structure_preservation: bool = False
     parameter_regularization: bool = False
+    candidate_margin_weight: float = 0.0
+    candidate_margin: float = 0.10
+    candidate_margin_strategy: str = "hardest_1"  # hardest_1 | top_2 | same_cluster | old | mixed | focal
+    candidate_margin_focal_gamma: float = 2.0
 
 
 @dataclass
@@ -240,6 +244,25 @@ class DynaTreeConfig:
 
         if not (math.isfinite(float(self.prompt.cluster_prompt_weight)) and float(self.prompt.cluster_prompt_weight) >= 0.0):
             raise ValueError("prompt.cluster_prompt_weight must be finite and >= 0.0.")
+
+        if not (math.isfinite(float(self.loss.candidate_margin_weight)) and float(self.loss.candidate_margin_weight) >= 0.0):
+            raise ValueError("loss.candidate_margin_weight must be finite and >= 0.0.")
+        if not (math.isfinite(float(self.loss.candidate_margin)) and float(self.loss.candidate_margin) >= 0.0):
+            raise ValueError("loss.candidate_margin must be finite and >= 0.0.")
+        if self.loss.candidate_margin_strategy not in (
+            "hardest_1",
+            "top_2",
+            "same_cluster",
+            "old",
+            "mixed",
+            "focal",
+        ):
+            raise ValueError(f"Unsupported loss.candidate_margin_strategy: {self.loss.candidate_margin_strategy}")
+        if not (
+            math.isfinite(float(self.loss.candidate_margin_focal_gamma))
+            and float(self.loss.candidate_margin_focal_gamma) >= 0.0
+        ):
+            raise ValueError("loss.candidate_margin_focal_gamma must be finite and >= 0.0.")
 
         if self.memory.exemplar_budget != 0:
             raise ValueError("Strict rehearsal-free MVP requires memory.exemplar_budget == 0.")

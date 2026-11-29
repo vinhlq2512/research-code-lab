@@ -85,6 +85,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--probe-num-folds", type=int, default=None)
     parser.add_argument("--rejected-fallback-policy", type=str, default=None)
     parser.add_argument("--random-create-prob", type=float, default=None)
+    parser.add_argument("--candidate-margin-weight", type=float, default=None)
+    parser.add_argument("--candidate-margin", type=float, default=None)
+    parser.add_argument("--candidate-margin-strategy", type=str, default=None)
     parser.add_argument("--backbone-revision", help="Pin the Hugging Face model and tokenizer revision")
     parser.add_argument("--m9-trace", action="store_true", help="Collect pre-clip prompt gradients and support accuracy")
     parser.add_argument("--m9-support-holdout", type=int, choices=range(5), help="Use one of five original support positions for development")
@@ -170,6 +173,12 @@ def main() -> None:
         config.transfer.rejected_fallback_policy = args.rejected_fallback_policy
     if args.random_create_prob is not None:
         config.transfer.random_create_prob = float(args.random_create_prob)
+    if args.candidate_margin_weight is not None:
+        config.loss.candidate_margin_weight = float(args.candidate_margin_weight)
+    if args.candidate_margin is not None:
+        config.loss.candidate_margin = float(args.candidate_margin)
+    if args.candidate_margin_strategy is not None:
+        config.loss.candidate_margin_strategy = args.candidate_margin_strategy
     config.validate()
 
     out_dir = Path(config.experiment.output_dir)

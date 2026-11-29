@@ -202,12 +202,26 @@ def summarize_candidate_records(records: list[dict[str, Any]]) -> dict[str, Any]
     total = len(records)
     prompted = [row for row in records if row["prompted_prediction"] is not None]
     within, cross, old_new, new_old = 0, 0, 0, 0
+    all_margins: list[float] = []
+    correct_margins: list[float] = []
+    rerank_failed_margins: list[float] = []
     groups: dict[str, dict[Any, list[dict[str, Any]]]] = {
         key: defaultdict(list) for key in ("gold_task", "gold_relation_id", "gold_cluster")
     }
     for row in records:
         for key, group in groups.items():
             group[row[key]].append(row)
+        p_scores = row.get("prompted_ncm_scores")
+        cands = row["candidate_relation_ids"]
+        if row["gold_in_candidates"] and p_scores is not None and len(cands) > 1:
+            gold_pos = cands.index(row["gold_relation_id"])
+            best_other = max(score for idx, score in enumerate(p_scores) if idx != gold_pos)
+            margin_val = float(p_scores[gold_pos] - best_other)
+            all_margins.append(margin_val)
+            if row["outcome"] == "correct":
+                correct_margins.append(margin_val)
+            elif row["outcome"] == "rerank_failed":
+                rerank_failed_margins.append(margin_val)
         if row["final_prediction"] is None or row["outcome"] == "correct":
             continue
         if row["gold_cluster"] is not None and row["predicted_cluster"] is not None:
@@ -248,6 +262,12 @@ def summarize_candidate_records(records: list[dict[str, Any]]) -> dict[str, Any]
             r["raw_prediction"] != r["gold_relation_id"] == r["prompted_prediction"] for r in prompted
         ),
         "prompted_accuracy": _rate(sum(r["prompted_prediction"] == r["gold_relation_id"] for r in prompted), len(prompted)),
+        "prompted_score_margins": {
+            "num_samples": len(all_margins),
+            "mean_gold_margin": _rate(sum(all_margins), len(all_margins)),
+            "mean_correct_margin": _rate(sum(correct_margins), len(correct_margins)),
+            "mean_rerank_failed_margin": _rate(sum(rerank_failed_margins), len(rerank_failed_margins)),
+        },
         "confusion": {"within_cluster": within, "cross_cluster": cross, "old_to_new": old_new, "new_to_old": new_old},
         "per_task": group_metrics("gold_task"),
         "per_relation": group_metrics("gold_relation_id"),
