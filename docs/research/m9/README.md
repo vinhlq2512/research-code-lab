@@ -20,10 +20,10 @@ Chi tiết tại [audit reference](REFERENCE_AUDIT.md) và [đặc tả, ma tr�
 ## Chạy notebook M9.0
 
 1. Mở [notebook Colab](../../../notebooks/m9_0_colab_candidate_diagnostics_seed2021.ipynb), chọn GPU runtime. Notebook dùng Git SHA `10177f49fe2d81f361521991b804a7d57f3ed9a8`. Nếu repo yêu cầu quyền truy cập, cấp quyền GitHub cho Colab và dùng Colab Secret `GITHUB_TOKEN` với quyền đọc repo để checkout.
-2. Sau Human Gate 5, đặt `APPROVE_COLAB_GPU = True`. Giữ `SUPPORT_HOLDOUT_INDEX = 4` cho pilot đã predeclare. Notebook yêu cầu CUDA và kiểm tra data hashes, overlap, task counts, CUDA environment và synthetic tests trước training. BERT revision được pin; SHA này có trong log notebook TAPTA cũ, còn M7.4 manifest không ghi revision để xác nhận trùng.
-3. Khi runtime dừng, chạy lại notebook với cùng SHA/patch, runtime versions và GPU model. M9 resume từ checkpoint gần nhất có checksum khớp. Task đang dang dở được chạy lại, task đã hoàn tất được giữ. Notebook ghi `COMPLETED` sau khi kiểm tra 8 checkpoints và artifacts. Chạy cùng một runtime vào một thư mục output để tránh ghi chồng.
-4. Kết quả ở `CRE-Research/experiments/M9/M9.0/support_fold_4/seed_2021/` trên Drive. Đọc `diagnostics/manifest.json` và `diagnostics/reference_parity.json` trước khi dùng `candidate_diagnostics.jsonl.gz`. Artifact ghi `usage=support_development` là đầu vào M9.1. CLI hỗ trợ `--candidate-format jsonl` khi cần đọc tệp không nén.
-5. Có thể khai báo `HISTORICAL_RUN_DIR` để kiểm tra checkpoint M7.4. Dùng thư mục tin cậy với `resolved_config.yaml`, metrics, manifest, resource metrics và checkpoint T8 gốc. Chế độ `HISTORICAL_LAST_STAGE_ONLY = True` phù hợp khi chỉ còn T8. Manifest đánh dấu lớp bằng chứng forensic và overlap. M9.0 không thay đổi split benchmark.
+2. Sau Human Gate 5, đặt `APPROVE_COLAB_GPU = True`. Giữ `SUPPORT_HOLDOUT_INDEX = 4` cho pilot và chạy các cell **Chuẩn bị**, **Dữ liệu**, **Train hoặc resume**. Notebook dùng YAML DT-C4.4 của M7.4, kiểm tra CUDA, data hashes và split trước khi gọi trainer.
+3. Nếu runtime ngắt, chạy lại với cùng Git SHA, environment và thư mục Drive. Trainer bắt đầu từ checkpoint đã hoàn tất có checksum khớp. Metrics và checkpoints lưu ở `CRE-Research/experiments/M9/M9.0/support_fold_4/seed_2021/`.
+4. Khi cần score từng mẫu, đặt `RUN_DIAGNOSTICS = True` rồi chạy cell cuối. Đọc `diagnostics/manifest.json` và `diagnostics/reference_parity.json` trước khi dùng `candidate_diagnostics.jsonl.gz` cho M9.1.
+5. Để audit checkpoint M7.4, gọi `experiments/diagnose_m9_candidate_reranking.py` trên Colab GPU với `--run-dir`, `--output-dir`, `--backbone-revision` và `--allow-historical-checkpoints`. Dùng thêm `--last-stage-only` nếu chỉ còn checkpoint T8.
 
 ## Diễn giải
 
