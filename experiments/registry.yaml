@@ -1039,6 +1039,58 @@ experiments:
       notebook_path: notebooks/m9_6_colab_prototype_quality_seed2021.ipynb
       report: docs/research/m9/M9_6_PROTOTYPE_QUALITY.md
 
+  - id: M9.3-I-semantic-init-screening
+    title: M9.3 — Sàng lọc Semantic Leaf Prompt Init & Norm-Matched Control (I-ZERO, I-SEM-01, I-SEM-05, I-RND-05)
+    method: dynatree_cre
+    execution_mode: google_colab_gpu
+    status: completed_real
+    date: '2026-11-30'
+    evaluation_role: development_support_holdout
+    git_commit: 0b2ad1e7d32fb55d46125d19d040d5a2b9945f87
+    dataset_fingerprint: 9d4ade6ae00ad2ee170d1ac59b06f426856e018242e320e45e80066de1714ce6
+    task_order_fingerprint: ab4bc736aa47a016d16e488ffac55c2724b952eff38cd51a2b2b5ecd78abbc87
+    hardware:
+      gpu: Tesla T4
+    results:
+      reference_dt_c4_4_t8_whole: 0.5875
+      variants:
+        I-ZERO:
+          run_id: 20261129T164815Z
+          final_ncm_whole_accuracy: 0.5625
+          average_incremental_accuracy: 0.6484375
+          average_forgetting: 0.18571428571428572
+          conditional_rerank_ncm_accuracy: 0.6521739130434783
+          prompted_accuracy: 0.475
+        I-SEM-01:
+          run_id: 20261129T165140Z
+          final_ncm_whole_accuracy: 0.525
+          average_incremental_accuracy: 0.6205654761904762
+          average_forgetting: 0.19999999999999998
+          conditional_rerank_ncm_accuracy: 0.6086956521739131
+          prompted_accuracy: 0.475
+        I-SEM-05:
+          run_id: 20261129T165512Z
+          final_ncm_whole_accuracy: 0.525
+          average_incremental_accuracy: 0.6413095238095238
+          average_forgetting: 0.21428571428571427
+          conditional_rerank_ncm_accuracy: 0.6086956521739131
+          prompted_accuracy: 0.5125
+        I-RND-05:
+          run_id: 20261129T165845Z
+          final_ncm_whole_accuracy: 0.5875
+          average_incremental_accuracy: 0.6454315476190476
+          average_forgetting: 0.14285714285714285
+          conditional_rerank_ncm_accuracy: 0.6811594202898551
+          prompted_accuracy: 0.4875
+    research_decision: REJECT
+    artifacts:
+      results_dir: runs/m9_3_colab_results
+      summary_json: runs/m9_3_colab_results/comparison_summary.json
+      zip_bundle: m9_3_colab_results.zip
+      zip_sha256: b2770a497b9c5cd15c2243aa6314fe693be1c3fde9e9e6a9097a6d84b7a04dc3
+      notebook_path: notebooks/m9_3_colab_semantic_init_seed2021.ipynb
+      report: docs/research/m9/M9_3_SEMANTIC_INIT.md
+
 
 
 

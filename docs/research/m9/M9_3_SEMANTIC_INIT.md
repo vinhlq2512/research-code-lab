@@ -47,6 +47,34 @@
 
 ---
 
-## 4. Kết quả thực nghiệm trên Colab
+## 4. Kết quả thực nghiệm trên Colab (Tesla T4, Fold 4, Seed 2021)
 
-*(Chờ chạy trên Colab T4 từ notebook [m9_3_colab_semantic_init_seed2021.ipynb](../../../notebooks/m9_3_colab_semantic_init_seed2021.ipynb) và đồng bộ `m9_3_colab_results.zip`.)*
+- **Nguồn bundle:** `m9_3_colab_results.zip` (`SHA-256: b2770a497b9c5cd15c2243aa6314fe693be1c3fde9e9e6a9097a6d84b7a04dc3`), code commit `0b2ad1e7d32fb55d46125d19d040d5a2b9945f87`, `dataset_fingerprint: 9d4ade6ae0`, toàn bộ 4 lượt chạy đạt `matches_saved_aggregate = True` ở cả 8 stages và có `0` bước/lá bị zero-grad (`train_zero_prompt_grad_steps = 0`, `zero_grad_new_leaf_count = 0`).
+
+| Variant | Whole T8 | AIA | Fgt | NewArr | T8 Old / New | Cond T8 | Prompted T8 | Within / Cross | Init $\to$ PostNorm (mean / T8) | InitCos (T8) | MeanLoss ($e_0 \to e_4 \to e_{14}$) | K3/5/10 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---|
+| **`DT-C4.4` (Ref)** | **`58,75%`** (`47/80`) | `63,94%` | **`12,86%`** | `70,00%` | **`58,57%`** `/ 60,00%` | **`68,12%`** | **`52,50%`** | `22 / 11` | `~0,784` (`std=0.01`, normal) | `—` | `—` | — |
+| **`I-ZERO`** (`20261129T164815Z`) | `56,25%` (`45/80`) | **`64,84%`** | `18,57%` | **`71,25%`** | `55,71% / 60,00%` | `65,22%` | `47,50%` | `25 / 10` | `0,000 -> 1,771` / `1,876` | `N/A` | `0,0771 -> 0,0265 -> 0,0083` | `56,2 / 56,2 / 55,0` |
+| **`I-SEM-01`** (`20261129T165140Z`) | `52,50%` (`42/80`) | `62,06%` | `20,00%` | `70,00%` | `51,43% / 60,00%` | `60,87%` | `47,50%` | `28 / 10` | `0,784 -> 1,952` / `2,079` | `0,394` | `0,0836 -> 0,0282 -> 0,0082` | `52,5 / 52,5 / 51,2` |
+| **`I-SEM-05`** (`20261129T165512Z`) | `52,50%` (`42/80`) | `64,13%` | `21,43%` | **`71,25%`** | `51,43% / 60,00%` | `60,87%` | `51,25%` | `29 / 9` | `3,919 -> 4,329` / `4,396` | `0,869` | `0,0916 -> 0,0368 -> 0,0135` | `55,0 / 52,5 / 52,5` |
+| **`I-RND-05`** (`20261129T165845Z`) | **`58,75%`** (`47/80`) | `64,54%` | `14,29%` | `70,00%` | `57,14%` / **`70,00%`** | **`68,12%`** | `48,75%` | `24 / 9` | `3,919 -> 4,304` / `4,347` | `0,898` | `0,1006 -> 0,0335 -> 0,0107` | `57,5 / 58,8 / 58,8` |
+
+- **Retrieval invariant:** Do khởi tạo leaf prompt không đổi `SemanticPrototypeBank`, cả 4 lượt đều giữ nguyên `R@5 = 86,25%`, `GoldAbs = 11`, `MRR = 0,7053`.
+- **Whole trajectory (`T1 -> T8`) & `gained/lost` so với `DT-C4.4` (`47/80`):**
+  - `DT-C4.4 (Ref)`: `[70.00, 65.00, 73.33, 62.50, 60.00, 63.33, 58.57, 58.75]`
+  - `I-ZERO`: `[70.00, 70.00, 76.67, 62.50, 60.00, 63.33, 60.00, 56.25]` (`gained=0, lost=2` ở Task 2)
+  - `I-SEM-01`: `[70.00, 70.00, 73.33, 60.00, 58.00, 58.33, 54.29, 52.50]` (`gained=0, lost=5` ở T0/T1/T2)
+  - `I-SEM-05`: `[80.00, 65.00, 70.00, 62.50, 64.00, 63.33, 55.71, 52.50]` (`gained=1` ở T5, `lost=6` ở T0/T2/T4/T5)
+  - `I-RND-05`: `[70.00, 65.00, 73.33, 62.50, 62.00, 63.33, 61.43, 58.75]` (`gained=1` ở T7, `lost=1` ở T2; `Support Holdout T8 = 70,00%` vs `60,00%`)
+- **T8 Epoch Loss (`e0 -> e4 -> e14`):** `I-ZERO` `0,1447 -> 0,0701 -> 0,0220`, `I-SEM-01` `0,1626 -> 0,0708 -> 0,0200`, `I-SEM-05` `0,1488 -> 0,0843 -> 0,0309`, `I-RND-05` `0,1784 -> 0,0849 -> 0,0279`.
+
+---
+
+## 5. Phân tích & Kết luận M9.3 (`REJECT`)
+
+1. **Đối chứng Norm-Matched bác bỏ giả thuyết ngữ nghĩa:** Tại cùng độ lớn $\eta = 0{,}05$ ($\|p_{\text{leaf}}^{(0)}\| = 3{,}919$), biến thể ngẫu nhiên **`I-RND-05` đạt `58,75%` (`Fgt = 14,29%`, `Cond T8 = 68,12%`)**, vượt **`I-SEM-05` (`52,50%`, `Fgt = 21,43%`, `Cond T8 = 60,87%`)** tới **`+6,25` điểm phần trăm (`+5` mẫu)**.
+2. **Tại sao `semantic_desc` có hại (`-6,25` pp ở cả $\eta = 0{,}01$ lẫn $0{,}05$):**
+   - `word_embedding_weight` (`768-d`) nằm khác không gian với biểu diễn entity-pair ẩn của BERT đóng băng. Khởi tạo các quan hệ bằng vector word-embedding tên quan hệ tạo tương quan đầu kỳ giữa các quan hệ cùng chủ đề/từ khóa, đẩy `WithinErr` tăng từ `22` lên `28–29` và khiến Forgetting trên task cũ vọt lên **`20,00%–21,43%`**.
+   - Với $\eta = 0{,}05$, leaf norm bị neo gần hướng khởi tạo (`InitCos T8 = 0,869`), khiến loss hội tụ chậm hơn (`e14 = 0,0309` so với `0,0200` của `I-SEM-01`) mà vẫn giữ sai lệch cùng cụm.
+3. **`zero_leaf` & `normal`:** `I-ZERO` giảm loss train nhanh nhất (`MeanLoss e0 = 0,0771 -> e14 = 0,0083`) nhưng chỉ đạt `56,25%` (`Fgt = 18,57%`, `Prompted T8 = 47,50%`), chứng tỏ nhiễu đẳng hướng nhỏ `normal` (`std = 0,01`, $\approx 0{,}784$) giúp phá đối xứng tốt hơn `0` để bảo toàn phân biệt cũ (`Fgt = 12,86%`, `Prompted T8 = 52,50%`).
+4. **Quyết định:** **`REJECT`** M9.3 (giữ nguyên `init_strategy: "normal"`, `init_std: 0.01` của `DT-C4.4`; dừng không cần chạy thêm `I-ESTATS` hay `eta=0.10`).
