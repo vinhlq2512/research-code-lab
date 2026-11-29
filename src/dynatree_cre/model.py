@@ -47,6 +47,8 @@ class DynaTreeCREModel(nn.Module):
             representation_strategy=config.prototype.representation_strategy,
             similarity_space=config.prototype.similarity_space,
             retrieval_similarity_space=config.prototype.retrieval_similarity_space,
+            aggregation=config.prototype.aggregation,
+            support_weight_tau=config.prototype.support_weight_tau,
         )
         self.tree = DynamicSemanticTree(
             rep_dim=self.rep_dim,

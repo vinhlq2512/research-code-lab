@@ -120,6 +120,7 @@ def load_dynatree_checkpoint(
     cur_cfg = config.to_dict()
     defaults_compat = {
         "prototype": {
+            "support_weight_tau": 4.0,
             "retrieval_similarity_space": None,
             "description_weight": 0.25,
             "use_analytic_retrieval": False,
@@ -148,6 +149,11 @@ def load_dynatree_checkpoint(
             "leaf_l2_lambda": 0.0,
             "leaf_decorr_lambda": 0.0,
             "leaf_decorr_target": "parent",
+        },
+        "classifier": {
+            "ncm_aggregation": "inherit",
+            "ncm_shrinkage_alpha": 0.0,
+            "ncm_shrinkage_target": "cluster",
         },
         "routing": {
             "cluster_size_eta": 0.0,

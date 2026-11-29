@@ -22,7 +22,8 @@ class PrototypeConfig:
     freeze_encoder: bool = True
     representation_strategy: str = "entity_pair"  # entity_pair | cls | mean_pool
     normalization: str = "l2"
-    aggregation: str = "mean"
+    aggregation: str = "mean"  # mean | after_mean | weighted_support
+    support_weight_tau: float = 4.0
     similarity_space: str = "t1_centered_cosine"  # t1_centered_cosine | incremental_centered_cosine | raw_cosine
     retrieval_similarity_space: str | None = None  # None -> defaults to similarity_space; or raw_cosine | t1_centered_cosine | incremental_centered_cosine
     use_relation_description: bool = False
@@ -100,6 +101,9 @@ class ClassifierConfig:
     init_from_prompted_prototype: bool = True
     freeze_old_weights: bool = True
     also_evaluate_ncm: bool = True
+    ncm_aggregation: str = "inherit"  # inherit | mean | after_mean | weighted_support
+    ncm_shrinkage_alpha: float = 0.0
+    ncm_shrinkage_target: str = "cluster"  # cluster | learned_weight
 
 
 @dataclass
@@ -211,6 +215,16 @@ class DynaTreeConfig:
             raise ValueError("DynaTree-CRE requires prototype.freeze_encoder=True.")
         if self.prototype.representation_strategy not in ("entity_pair", "cls", "mean_pool"):
             raise ValueError(f"Unsupported representation_strategy: {self.prototype.representation_strategy}")
+        if self.prototype.aggregation not in ("mean", "after_mean", "weighted_support"):
+            raise ValueError(f"Unsupported prototype.aggregation: {self.prototype.aggregation}")
+        if not (math.isfinite(float(self.prototype.support_weight_tau)) and float(self.prototype.support_weight_tau) >= 0.0):
+            raise ValueError("prototype.support_weight_tau must be finite and >= 0.0.")
+        if self.classifier.ncm_aggregation not in ("inherit", "mean", "after_mean", "weighted_support"):
+            raise ValueError(f"Unsupported classifier.ncm_aggregation: {self.classifier.ncm_aggregation}")
+        if not (math.isfinite(float(self.classifier.ncm_shrinkage_alpha)) and 0.0 <= float(self.classifier.ncm_shrinkage_alpha) < 1.0):
+            raise ValueError("classifier.ncm_shrinkage_alpha must be finite and in [0.0, 1.0).")
+        if self.classifier.ncm_shrinkage_target not in ("cluster", "learned_weight"):
+            raise ValueError(f"Unsupported classifier.ncm_shrinkage_target: {self.classifier.ncm_shrinkage_target}")
         if self.prototype.similarity_space not in (
             "t1_centered_cosine",
             "incremental_centered_cosine",

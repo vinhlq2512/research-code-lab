@@ -23,6 +23,7 @@ from src.dynatree_cre.checkpoint import (
 from src.dynatree_cre.config import DynaTreeConfig
 from src.dynatree_cre.diagnostic import compute_m7_routing_decomposition
 from src.dynatree_cre.losses import compute_candidate_margin_loss, compute_residual_regularization_loss
+from src.dynatree_cre.prototype_bank import aggregate_support_prototype
 from src.dynatree_cre.query_adapter import supervised_contrastive_loss
 from src.dynatree_cre.transfer.assignment_policy import build_assignment_policy
 from src.dynatree_cre.metrics import (
@@ -319,10 +320,28 @@ class DynaTreeContinualTrainer:
         if self.config.classifier.init_from_prompted_prototype:
             rel_feats = self._compute_prompted_class_means(task, use_effective_leaf_prompt=True)
             ordered = sorted(task.relations)
-            init_vecs = torch.stack(
-                [F.normalize(rel_feats[r].mean(dim=0), p=2, dim=-1, eps=1e-12) for r in ordered],
-                dim=0,
+            eff_ncm_agg = (
+                self.config.prototype.aggregation
+                if self.config.classifier.ncm_aggregation == "inherit"
+                else self.config.classifier.ncm_aggregation
             )
+            if eff_ncm_agg == "weighted_support":
+                init_vecs = torch.stack(
+                    [
+                        aggregate_support_prototype(
+                            rel_feats[r],
+                            aggregation="weighted_support",
+                            support_weight_tau=float(self.config.prototype.support_weight_tau),
+                        )
+                        for r in ordered
+                    ],
+                    dim=0,
+                )
+            else:
+                init_vecs = torch.stack(
+                    [F.normalize(rel_feats[r].mean(dim=0), p=2, dim=-1, eps=1e-12) for r in ordered],
+                    dim=0,
+                )
         self.model.classifier.expand_for_task(sorted(task.relations), init_vectors=init_vecs)
 
     def _train_step_candidate_rerank(
@@ -584,7 +603,23 @@ class DynaTreeContinualTrainer:
         self.model.eval()
         use_eff = self.config.routing.inference_mode == "candidate_rerank"
         ncm_feats = self._compute_prompted_class_means(task, use_effective_leaf_prompt=use_eff)
-        self.model.classifier.update_ncm_prototypes(ncm_feats)
+        eff_ncm_agg = (
+            self.config.prototype.aggregation
+            if self.config.classifier.ncm_aggregation == "inherit"
+            else self.config.classifier.ncm_aggregation
+        )
+        rel_to_cluster = {
+            rel: self.model.tree.nodes[lid].parent_id
+            for rel, lid in self.model.tree.relation_to_node.items()
+        }
+        self.model.classifier.update_ncm_prototypes(
+            ncm_feats,
+            ncm_aggregation=eff_ncm_agg,
+            support_weight_tau=float(self.config.prototype.support_weight_tau),
+            shrinkage_alpha=float(self.config.classifier.ncm_shrinkage_alpha),
+            shrinkage_target=self.config.classifier.ncm_shrinkage_target,
+            relation_to_cluster=rel_to_cluster,
+        )
 
         zero_grad_new_leaf_count = sum(1 for c in leaf_nonzero_grad_counts.values() if c == 0)
         return {
