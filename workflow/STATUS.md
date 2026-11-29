@@ -1,10 +1,12 @@
 # Research Project Status (STATUS.md)
 
-**Project Title**: Continual Relation Extraction with Task-Aware Prompt Adaptation (TAPA-CRE)  
-**Last Updated**: 2026-11-08  
-**Current Phase**: Infrastructure Setup & Pipeline Integration  
-**Active Lead Agent**: AGY (Google Antigravity)  
-**Partner Agent**: Codex (OpenAI Codex)  
+**Master's Thesis Project**: Continual Relation Extraction with Task-Aware Prompt Adaptation (TAPTA / TAPA-CRE)  
+**Active Proposed Method within TAPTA (since 2026-11-27)**: DynaTree-CRE (`DT-C4.4` is `ACTIVE_REFERENCE`; `TA-DynaTree-CRE` M8 is `PROPOSED_EXPERIMENTAL`)  
+**Execution Policy**: 100% Real-Data Experiments on Google Colab GPU (`device: cuda`)  
+**Last Updated**: 2026-11-29  
+**Current Phase**: M7.0–M7.5 Colab Done (`seed=2021`); M7.6 Confirmatory Pending; **M8.0 Research Preparation Completed**  
+**Active Branch**: `feat/dynatree-cre` (`3b39de6`)  
+**Source of Truth**: `docs/research/README.md` · `docs/research/m8/README.md`  
 
 ---
 
