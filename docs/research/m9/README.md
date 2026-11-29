@@ -19,7 +19,7 @@ Chi tiết tại [audit reference](REFERENCE_AUDIT.md) và [đặc tả, ma tr�
 
 ## Chạy notebook M9.0
 
-1. Mở [notebook Colab](../../../notebooks/m9_0_colab_candidate_diagnostics_seed2021.ipynb), chọn GPU runtime. Nếu source đã được commit, điền Git SHA đủ 40 ký tự. Với code chưa commit, đưa patch M9.0 lên Drive, giữ SHA gốc `7621f423a0088d8875f000257028e2faf444614f` và điền `SOURCE_PATCH`. Notebook ghi digest patch và commit gốc trong provenance.
+1. Mở [notebook Colab](../../../notebooks/m9_0_colab_candidate_diagnostics_seed2021.ipynb), chọn GPU runtime. Notebook dùng Git SHA `10177f49fe2d81f361521991b804a7d57f3ed9a8`. Nếu repo yêu cầu quyền truy cập, cấp quyền GitHub cho Colab và dùng Colab Secret `GITHUB_TOKEN` với quyền đọc repo để checkout.
 2. Sau Human Gate 5, đặt `APPROVE_COLAB_GPU = True`. Giữ `SUPPORT_HOLDOUT_INDEX = 4` cho pilot đã predeclare. Notebook yêu cầu CUDA và kiểm tra data hashes, overlap, task counts, CUDA environment và synthetic tests trước training. BERT revision được pin; SHA này có trong log notebook TAPTA cũ, còn M7.4 manifest không ghi revision để xác nhận trùng.
 3. Khi runtime dừng, chạy lại notebook với cùng SHA/patch, runtime versions và GPU model. M9 resume từ checkpoint gần nhất có checksum khớp. Task đang dang dở được chạy lại, task đã hoàn tất được giữ. Notebook ghi `COMPLETED` sau khi kiểm tra 8 checkpoints và artifacts. Chạy cùng một runtime vào một thư mục output để tránh ghi chồng.
 4. Kết quả ở `CRE-Research/experiments/M9/M9.0/support_fold_4/seed_2021/` trên Drive. Đọc `diagnostics/manifest.json` và `diagnostics/reference_parity.json` trước khi dùng `candidate_diagnostics.jsonl.gz`. Artifact ghi `usage=support_development` là đầu vào M9.1. CLI hỗ trợ `--candidate-format jsonl` khi cần đọc tệp không nén.
