@@ -33,7 +33,7 @@ Advanced deferred: reparameterization chỉ khi saturation của direct leaf đ�
 2. Test seams là inference forward có/không diagnostic, metric reducer, artifact CLI, và synthetic trainer train T1→T2 / resume. Lấy loss, prompt grads và support-gap qua trainer opt-in. Bảo vệ memory và run provenance; thử hồi phục sau ngắt ở task boundary.
 3. M9.1 chuẩn hóa offline từ cache hỗ trợ; M9.2 thêm hệ số vào cả single/batched prompt composition; M9.4 nối margin vào candidate logits hiện hành. Sau khi M9.0 có evidence từng mẫu, quyết định thứ tự 1–4 dựa trên calibration, confusion và norm.
 4. M9.3/5/6 dùng các hooks hiện có tại prompt bank, trainer và prototype bank; M9.7 lưu mixture per relation/version trong checkpoint. M9.8/9 build config qua cùng `DynaTreeConfig` và runner. Không thay đổi default paths hoặc official evaluator semantics.
-5. Colab M9.0 trước. Các notebook sau dùng cùng checkout/environment, dữ liệu fail-fast, artifact validation và các checkpoints theo task. Sau mỗi mốc, ghi giả thuyết, files/tests, runs/metrics, decision, limitations, action.
+5. Colab M9.0 trước. Các notebook sau dùng cùng checkout/environment, dữ liệu fail-fast, artifact validation và các checkpoints theo task. Kết thúc notebook bằng cell ZIP và `files.download` theo M7.4/M8.3. Bundle gồm config, manifests, metrics, matrices và diagnostics; checkpoint `.pt` nằm trên Drive. Sau mỗi mốc, ghi giả thuyết, files/tests, runs/metrics, decision, limitations, action.
 
 ## Ngân sách trước khi chạy
 
