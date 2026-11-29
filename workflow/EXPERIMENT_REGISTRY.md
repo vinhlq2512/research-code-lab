@@ -13,6 +13,7 @@ This registry provides a human-readable index and protocol for all benchmark run
 | **`E003`** | **TAPA-CRE Full Model** (Proposed) | FewRel Track A, 8 Tasks, 5-shot, seed 2021 | Frozen BERT + LoRA + Prompt Tree + Proto KD | ⚪ Planned (Pending Stage R7) | *Pending execution* | `configs/tapa_cre_fewrel_5shot_seed2021.yaml` (to be created) |
 | **`E004`** | **Ablation: TAPA w/o Hierarchical Prompt Tree** | FewRel Track A, 8 Tasks, 5-shot, seed 2021 | Flat Prompt Routing + Proto KD | ⚪ Planned | *Pending execution* | `configs/ablations/tapa_no_tree.yaml` |
 | **`E005`** | **Ablation: TAPA w/o EMA Teacher KD** | FewRel Track A, 8 Tasks, 5-shot, seed 2021 | Prompt Tree + Prototype Routing (No KD) | ⚪ Planned | *Pending execution* | `configs/ablations/tapa_no_ema_kd.yaml` |
+| **`M9.1-DT-C4.4-fusion-calibration`** | Fusion DT-C4.4 từ cache | FewRel A 4+1, fold 4, seed 2021 | CPU offline | Hoàn tất vòng sàng lọc dev | F05 58,75%, min-max 60,00% | [Thiết kế, kết quả và notebook](../docs/research/m9/M9_1_FUSION_CALIBRATION.md) |
 
 ---
 

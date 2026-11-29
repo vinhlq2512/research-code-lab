@@ -699,6 +699,43 @@ experiments:
       notebook_path: "notebooks/tapta_multiseed_final_colab.ipynb"
       zip_bundle: "tapta_multiseed_final_results.zip"
 
+  - id: M9.1-DT-C4.4-fusion-calibration
+    title: M9.1 — Hiệu chỉnh fusion DT-C4.4 trên cache support holdout
+    method: dynatree_cre_cached_fusion
+    execution_mode: local_cpu_cached_scores
+    status: completed_real
+    date: '2026-11-29'
+    evaluation_role: development_support_holdout
+    source_git_commit: 10177f49fe2d81f361521991b804a7d57f3ed9a8
+    source_run_id: 20261129T054455Z
+    runner_sha256: a65676399de4998bd4f210659c25d955b307bc908cd3eb7c2c6ec31c3e04d8de
+    config_fingerprint: 2ae2d65721e099fbf3372ddf63bffcfa849e5e34621c990cfa91373425d96868
+    dataset_fingerprint: 9d4ade6ae00ad2ee170d1ac59b06f426856e018242e320e45e80066de1714ce6
+    task_order_fingerprint: ab4bc736aa47a016d16e488ffac55c2724b952eff38cd51a2b2b5ecd78abbc87
+    hardware:
+      device: cpu
+      python: 3.11.9
+      platform: macOS-15.5-arm64-arm-64bit
+    results:
+      variant_count: 18
+      reference_t8_correct: 47
+      hybrid_t8_correct: 46
+      highest_t8_variant: N-MINMAX
+      highest_t8_correct: 48
+      development_shortlist: []
+      gpu_seconds: 0
+    validation:
+      num_rows: 360
+      max_abs_score_difference: 2.4518041638943444e-05
+      matched_predictions: 360
+    research_decision: NEEDS_MORE_EVIDENCE
+    artifacts:
+      results_dir: runs/m9_1_local_results/support_fold_4/seed_2021
+      report: runs/m9_1_local_results/support_fold_4/seed_2021/report.md
+      manifest: runs/m9_1_local_results/support_fold_4/seed_2021/manifest.json
+      notebook_path: notebooks/m9_1_colab_fusion_calibration_seed2021.ipynb
+      config_path: configs/dynatree_cre/m9_1_fusion_calibration_support_fold4_seed2021.json
+
 
 
 

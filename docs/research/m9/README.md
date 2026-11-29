@@ -13,7 +13,7 @@
 | Kết quả thực | Artifact lịch sử ghi 4.674 đúng, 968 retrieval misses, 2.358 rerank failures. Audit split tìm 5 marked inputs trùng support/test. Holdout index 4 disjoint với 320 fit và 80 evaluation samples. Báo cáo Colab do người chạy cung cấp ghi T8 đúng 47/80, 11 mẫu thiếu gold và 22 rerank sai. |
 | Quyết định | NEEDS_MORE_EVIDENCE về nguyên nhân reranking; artifact benchmark gốc dùng forensic. M9 benchmark mới trên split có overlap sẽ bị chặn. DT-C4.4 vẫn ACTIVE_REFERENCE. |
 | Giới hạn | Chưa kiểm tra manifest và scores từng mẫu của lượt Colab. Checkpoint DT-C4.4 lịch sử vắng ở checkout. Seed 2021 dùng cho phát triển. Fused NCM micro và Final AA phụ thuộc cách tính. |
-| Tiếp theo | Tải ZIP và đối chiếu manifest, fingerprints cùng scores của lượt Colab. Dùng support cache đã xác minh để đánh giá calibration M9.1. |
+| Tiếp theo | Đã chạy M9.1 offline trên cache đã xác minh. Xem [thiết kế, kết quả và notebook M9.1](M9_1_FUSION_CALIBRATION.md). |
 
 Chi tiết tại [audit reference](REFERENCE_AUDIT.md) và [đặc tả, ma trận thí nghiệm, ngân sách](EXPERIMENT_PLAN.md).
 
