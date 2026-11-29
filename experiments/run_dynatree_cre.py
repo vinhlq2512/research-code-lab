@@ -88,6 +88,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--candidate-margin-weight", type=float, default=None)
     parser.add_argument("--candidate-margin", type=float, default=None)
     parser.add_argument("--candidate-margin-strategy", type=str, default=None)
+    parser.add_argument("--leaf-l2-lambda", type=float, default=None)
+    parser.add_argument("--leaf-decorr-lambda", type=float, default=None)
+    parser.add_argument("--leaf-decorr-target", type=str, default=None)
+    parser.add_argument("--leaf-prompt-dropout", type=float, default=None)
     parser.add_argument("--backbone-revision", help="Pin the Hugging Face model and tokenizer revision")
     parser.add_argument("--m9-trace", action="store_true", help="Collect pre-clip prompt gradients and support accuracy")
     parser.add_argument("--m9-support-holdout", type=int, choices=range(5), help="Use one of five original support positions for development")
@@ -179,6 +183,14 @@ def main() -> None:
         config.loss.candidate_margin = float(args.candidate_margin)
     if args.candidate_margin_strategy is not None:
         config.loss.candidate_margin_strategy = args.candidate_margin_strategy
+    if args.leaf_l2_lambda is not None:
+        config.loss.leaf_l2_lambda = float(args.leaf_l2_lambda)
+    if args.leaf_decorr_lambda is not None:
+        config.loss.leaf_decorr_lambda = float(args.leaf_decorr_lambda)
+    if args.leaf_decorr_target is not None:
+        config.loss.leaf_decorr_target = args.leaf_decorr_target
+    if args.leaf_prompt_dropout is not None:
+        config.prompt.leaf_prompt_dropout = float(args.leaf_prompt_dropout)
     config.validate()
 
     out_dir = Path(config.experiment.output_dir)

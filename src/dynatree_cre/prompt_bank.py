@@ -36,8 +36,15 @@ class HierarchicalPromptBank(nn.Module):
 
         self.cluster_prompts = nn.ParameterDict()
         self.leaf_prompts = nn.ParameterDict()
+        drop_p = float(getattr(config, "leaf_prompt_dropout", 0.0))
+        self.leaf_dropout: nn.Dropout | None = nn.Dropout(p=drop_p) if drop_p > 0.0 else None
         self.node_created_task: dict[str, int] = {"root": 0}
         self.register_buffer("_device_anchor", torch.empty(0), persistent=False)
+
+    def _apply_leaf_dropout(self, leaf_tensor: torch.Tensor) -> torch.Tensor:
+        if self.leaf_dropout is not None and self.training:
+            return self.leaf_dropout(leaf_tensor)
+        return leaf_tensor
 
     def _init_tensor(
         self,
@@ -136,7 +143,7 @@ class HierarchicalPromptBank(nn.Module):
         """Compute P_r^effective = P_root + w_c * P_cluster(r) + Delta P_r for a single relation."""
         lid = tree.relation_to_node[int(relation_id)]
         cid = tree.nodes[lid].parent_id
-        prompt = self.leaf_prompts[lid]
+        prompt = self._apply_leaf_dropout(self.leaf_prompts[lid])
         c_weight = self._resolve_cluster_weight(cluster_weight_override)
         if self.config.use_cluster_prompts and cid is not None and cid in self.cluster_prompts:
             if c_weight == 1.0:
@@ -157,7 +164,7 @@ class HierarchicalPromptBank(nn.Module):
         """Batch-compose independent prompt paths P_r [N, L, d] for a 1D tensor of relation IDs."""
         flat_ids = [int(r) for r in relation_ids.detach().cpu().tolist()]
         leaf_list = [self.leaf_prompts[tree.relation_to_node[r]] for r in flat_ids]
-        composed = torch.stack(leaf_list, dim=0)
+        composed = self._apply_leaf_dropout(torch.stack(leaf_list, dim=0))
         c_weight = self._resolve_cluster_weight(cluster_weight_override)
         if self.config.use_cluster_prompts and c_weight != 0.0:
             c_list = []
@@ -186,7 +193,7 @@ class HierarchicalPromptBank(nn.Module):
         cluster_weight_override: float | None = None,
     ) -> torch.Tensor:
         """Compose [B, L, d] batch prompts: P_root + w_c * sum_v beta_v P_v + sum_r alpha_r Delta P_r."""
-        leaf_stack = torch.stack([self.leaf_prompts[lid] for lid in leaf_ids_ordered], dim=0)
+        leaf_stack = self._apply_leaf_dropout(torch.stack([self.leaf_prompts[lid] for lid in leaf_ids_ordered], dim=0))
         composed = torch.einsum("br,rld->bld", leaf_weights, leaf_stack)
 
         c_weight = self._resolve_cluster_weight(cluster_weight_override)

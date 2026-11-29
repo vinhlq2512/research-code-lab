@@ -22,7 +22,7 @@ from src.dynatree_cre.checkpoint import (
 )
 from src.dynatree_cre.config import DynaTreeConfig
 from src.dynatree_cre.diagnostic import compute_m7_routing_decomposition
-from src.dynatree_cre.losses import compute_candidate_margin_loss
+from src.dynatree_cre.losses import compute_candidate_margin_loss, compute_residual_regularization_loss
 from src.dynatree_cre.query_adapter import supervised_contrastive_loss
 from src.dynatree_cre.transfer.assignment_policy import build_assignment_policy
 from src.dynatree_cre.metrics import (
@@ -469,6 +469,11 @@ class DynaTreeContinualTrainer:
         gradient_steps: dict[str, list[float]] = {}
         gradient_groups: dict[str, list[nn.Parameter]] = {}
         margin_step_stats: list[dict[str, float | int]] = []
+        reg_step_stats: list[dict[str, float]] = []
+        epoch_losses: list[float] = []
+        l2_lam = float(self.config.loss.leaf_l2_lambda)
+        decorr_lam = float(self.config.loss.leaf_decorr_lambda)
+        decorr_target = self.config.loss.leaf_decorr_target
         if self.collect_prompt_gradients:
             bank = self.model.prompt_bank
             gradient_groups = {
@@ -526,6 +531,17 @@ class DynaTreeContinualTrainer:
                     topk_lists = (
                         out["routing"].selected_relation_ids.detach().cpu().tolist() if has_routing else []
                     )
+                if l2_lam > 0.0 or decorr_lam > 0.0:
+                    reg_loss, reg_stats = compute_residual_regularization_loss(
+                        self.model.prompt_bank,
+                        self.model.tree,
+                        current_relation_ids=list(task.relations),
+                        l2_lambda=l2_lam,
+                        decorr_lambda=decorr_lam,
+                        decorr_target=decorr_target,
+                    )
+                    loss = loss + reg_loss
+                    reg_step_stats.append(reg_stats)
                 loss.backward()
                 for name, group in gradient_groups.items():
                     norms = [p.grad.detach().norm() for p in group if p.requires_grad and p.grad is not None]
@@ -559,6 +575,7 @@ class DynaTreeContinualTrainer:
                 total_exec_steps += 1
 
             last_loss = epoch_loss / max(1, epoch_steps)
+            epoch_losses.append(float(last_loss))
 
         # Verify frozen parameters (encoder, old prompts, old classifier weights) remained bit-identical
         self.model.assert_frozen_unchanged(frozen_snapshot)
@@ -572,6 +589,7 @@ class DynaTreeContinualTrainer:
         zero_grad_new_leaf_count = sum(1 for c in leaf_nonzero_grad_counts.values() if c == 0)
         return {
             "final_loss": float(last_loss),
+            "epoch_losses": epoch_losses,
             "trainable_param_count": trainable_param_count,
             "train_target_in_topk_rate": (
                 float(target_in_topk_hits / total_samples_seen) if total_samples_seen > 0 else 0.0
@@ -592,6 +610,15 @@ class DynaTreeContinualTrainer:
                 "mean_violation_rate": float(np.mean([s["violation_rate"] for s in margin_step_stats])),
                 "mean_active_pairs": float(np.mean([s["active_pairs"] for s in margin_step_stats])),
             }} if margin_step_stats else {}),
+            **({"residual_reg": {
+                "leaf_l2_lambda": l2_lam,
+                "leaf_decorr_lambda": decorr_lam,
+                "leaf_decorr_target": decorr_target,
+                "leaf_prompt_dropout": float(self.config.prompt.leaf_prompt_dropout),
+                "mean_l2_loss": float(np.mean([s["l2_loss"] for s in reg_step_stats])),
+                "mean_decorr_loss": float(np.mean([s["decorr_loss"] for s in reg_step_stats])),
+                "mean_total_reg_loss": float(np.mean([s["total_reg_loss"] for s in reg_step_stats])),
+            }} if reg_step_stats else {}),
             **({"prompt_gradient_norms": {
                 name: {
                     "steps_with_gradient": len(norms),

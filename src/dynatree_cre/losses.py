@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import torch
 import torch.nn.functional as F
+
+RESIDUAL_DECORR_TARGETS = ("cluster", "root", "parent")
 
 CANDIDATE_MARGIN_STRATEGIES = (
     "hardest_1",
@@ -101,4 +105,75 @@ def compute_candidate_margin_loss(
         "active_pairs": active_pairs,
         "mean_hardest_margin": float(hardest_margin.mean().item()),
         "violation_rate": float(violated / active_pairs),
+    }
+
+
+def _safe_squared_cosine(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+    a_flat = a.reshape(-1)
+    b_flat = b.detach().reshape(-1)
+    denom = a_flat.norm() * b_flat.norm()
+    if float(denom.item()) <= 1e-12:
+        return a.new_zeros(())
+    cos = torch.dot(a_flat, b_flat) / denom.clamp(min=1e-12)
+    return cos.pow(2)
+
+
+def compute_residual_regularization_loss(
+    prompt_bank: Any,
+    tree: Any,
+    *,
+    current_relation_ids: list[int],
+    l2_lambda: float,
+    decorr_lambda: float,
+    decorr_target: str = "parent",
+) -> tuple[torch.Tensor, dict[str, float]]:
+    """Apply L2 shrinkage and/or parent cosine decorrelation strictly to active current-task leaves."""
+    if decorr_target not in RESIDUAL_DECORR_TARGETS:
+        raise ValueError(f"Unsupported leaf_decorr_target: {decorr_target}")
+
+    anchor = next(iter(prompt_bank.parameters()), None)
+    zero = anchor.new_zeros(()) if anchor is not None else torch.zeros(())
+    active_items: list[tuple[int, str, torch.Tensor]] = []
+    for rel_id in current_relation_ids:
+        lid = tree.relation_to_node.get(int(rel_id))
+        if lid is None or lid not in prompt_bank.leaf_prompts:
+            continue
+        leaf = prompt_bank.leaf_prompts[lid]
+        if leaf.requires_grad:
+            active_items.append((int(rel_id), lid, leaf))
+
+    if not active_items or (float(l2_lambda) <= 0.0 and float(decorr_lambda) <= 0.0):
+        return zero, {"l2_loss": 0.0, "decorr_loss": 0.0, "total_reg_loss": 0.0}
+
+    l2_term = zero
+    if float(l2_lambda) > 0.0:
+        l2_term = torch.stack([leaf.pow(2).mean() for _, _, leaf in active_items]).mean()
+
+    decorr_term = zero
+    if float(decorr_lambda) > 0.0:
+        per_leaf_decorr: list[torch.Tensor] = []
+        root_p = prompt_bank.root_prompt
+        use_clusters = bool(getattr(prompt_bank.config, "use_cluster_prompts", True))
+        for _, lid, leaf in active_items:
+            cid = tree.nodes[lid].parent_id
+            cluster_p = (
+                prompt_bank.cluster_prompts[cid]
+                if (use_clusters and cid is not None and cid in prompt_bank.cluster_prompts)
+                else None
+            )
+            refs: list[torch.Tensor] = []
+            if decorr_target in ("cluster", "parent") and cluster_p is not None:
+                refs.append(cluster_p)
+            if decorr_target in ("root", "parent") and root_p is not None:
+                refs.append(root_p)
+            if refs:
+                per_leaf_decorr.append(torch.stack([_safe_squared_cosine(leaf, ref) for ref in refs]).mean())
+        if per_leaf_decorr:
+            decorr_term = torch.stack(per_leaf_decorr).mean()
+
+    total_reg = float(l2_lambda) * l2_term + float(decorr_lambda) * decorr_term
+    return total_reg, {
+        "l2_loss": float(l2_term.detach().item()),
+        "decorr_loss": float(decorr_term.detach().item()),
+        "total_reg_loss": float(total_reg.detach().item()),
     }

@@ -67,6 +67,7 @@ class PromptConfig:
     use_root_prompt: bool = True
     use_cluster_prompts: bool = True
     cluster_prompt_weight: float = 1.0
+    leaf_prompt_dropout: float = 0.0
     freeze_old_root: bool = True
     freeze_old_clusters: bool = True
     freeze_old_leaves: bool = True
@@ -120,6 +121,9 @@ class LossConfig:
     candidate_margin: float = 0.10
     candidate_margin_strategy: str = "hardest_1"  # hardest_1 | top_2 | same_cluster | old | mixed | focal
     candidate_margin_focal_gamma: float = 2.0
+    leaf_l2_lambda: float = 0.0
+    leaf_decorr_lambda: float = 0.0
+    leaf_decorr_target: str = "parent"  # cluster | root | parent
 
 
 @dataclass
@@ -244,6 +248,8 @@ class DynaTreeConfig:
 
         if not (math.isfinite(float(self.prompt.cluster_prompt_weight)) and float(self.prompt.cluster_prompt_weight) >= 0.0):
             raise ValueError("prompt.cluster_prompt_weight must be finite and >= 0.0.")
+        if not (math.isfinite(float(self.prompt.leaf_prompt_dropout)) and 0.0 <= float(self.prompt.leaf_prompt_dropout) < 1.0):
+            raise ValueError("prompt.leaf_prompt_dropout must be finite and in [0.0, 1.0).")
 
         if not (math.isfinite(float(self.loss.candidate_margin_weight)) and float(self.loss.candidate_margin_weight) >= 0.0):
             raise ValueError("loss.candidate_margin_weight must be finite and >= 0.0.")
@@ -263,6 +269,12 @@ class DynaTreeConfig:
             and float(self.loss.candidate_margin_focal_gamma) >= 0.0
         ):
             raise ValueError("loss.candidate_margin_focal_gamma must be finite and >= 0.0.")
+        if not (math.isfinite(float(self.loss.leaf_l2_lambda)) and float(self.loss.leaf_l2_lambda) >= 0.0):
+            raise ValueError("loss.leaf_l2_lambda must be finite and >= 0.0.")
+        if not (math.isfinite(float(self.loss.leaf_decorr_lambda)) and float(self.loss.leaf_decorr_lambda) >= 0.0):
+            raise ValueError("loss.leaf_decorr_lambda must be finite and >= 0.0.")
+        if self.loss.leaf_decorr_target not in ("cluster", "root", "parent"):
+            raise ValueError(f"Unsupported loss.leaf_decorr_target: {self.loss.leaf_decorr_target}")
 
         if self.memory.exemplar_budget != 0:
             raise ValueError("Strict rehearsal-free MVP requires memory.exemplar_budget == 0.")
