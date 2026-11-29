@@ -33,4 +33,10 @@ Cell cuối tải `m9_1_colab_results.zip` theo mẫu M7/M8. Kết quả trên D
 
 - Hybrid Top‑1 đạt 46/80. F05 là trọng số cố định tốt nhất ở T8 với 47/80. Bốn confidence rules đều đạt 46/80.
 - N-MINMAX đạt 48/80 (60,00%), cao hơn F05 một mẫu. Forgetting giảm từ 12,86% xuống 10,00%. New-on-arrival giảm từ 70,00% xuống 68,57%, vượt ngưỡng giảm 1 điểm %. Mọi cấu hình đều nằm ngoài shortlist đã định.
-- Quyết định `NEEDS_MORE_EVIDENCE`. Kết quả từ một fold phát triển phục vụ phân tích score. Min-max có tín hiệu T8 để xem xét thêm khi có fold khác. DT-C4.4 giữ fusion F05. Notebook đã được kiểm tra cấu trúc và runner trong source ZIP đã chạy cục bộ với cả run directory lẫn ZIP cache. Colab chưa thực thi notebook trong phiên này.
+- Quyết định `NEEDS_MORE_EVIDENCE`. Kết quả từ một fold phát triển phục vụ phân tích score. Min-max có tín hiệu T8 để xem xét thêm khi có fold khác. DT-C4.4 giữ fusion F05. Runner đã chạy cục bộ với cả run directory lẫn ZIP cache.
+
+## Đối chiếu Google Colab
+
+Lượt `20261129T064025122833Z` hoàn tất trên Colab CPU. Đã xác minh 6 checksum artifact, checksum cache M9.0, cùng nội dung runner và cấu hình của commit `1e7b4f0ebd32ae648f01f0ae3ce0bdef7a181448`. Lượt đánh giá offline mất 2,06 giây. [Manifest Colab](../../../runs/m9_1_colab_results/support_fold_4/seed_2021/20261129T064025122833Z/manifest.json)
+
+Cả 18 biến thể, 144 dòng metric theo stage, 648 ô ma trận hiệu năng và 6.480 dự đoán trùng với lượt cục bộ. Hai lượt dùng cùng cache phát triển, nên đối chiếu xác nhận tính tái lập của rescoring. Kết quả giữ `NEEDS_MORE_EVIDENCE`, giữ F05 làm reference và chưa có cấu hình đạt ngưỡng shortlist. [Báo cáo Colab](../../../runs/m9_1_colab_results/support_fold_4/seed_2021/20261129T064025122833Z/report.md)

@@ -1,12 +1,12 @@
 # Research Project Status (STATUS.md)
 
 **Master's Thesis Project**: Continual Relation Extraction with Task-Aware Prompt Adaptation (TAPTA / TAPA-CRE)  
-**Active Proposed Method within TAPTA (since 2026-11-27)**: DynaTree-CRE (`DT-C4.4` is `ACTIVE_REFERENCE`; `TA-DynaTree-CRE` M8 is `PROPOSED_EXPERIMENTAL`)  
+**Active Proposed Method within TAPTA (since 2026-11-27)**: DynaTree-CRE (`DT-C4.4` is `ACTIVE_REFERENCE`; M8 `TA-DynaTree-CRE` concluded at Gate A / `Case E`)  
 **Execution Policy**: 100% Real-Data Experiments on Google Colab GPU (`device: cuda`)  
 **Last Updated**: 2026-11-29  
-**Current Phase**: M7.0–M7.5 Colab Done (`seed=2021`); M7.6 Confirmatory Pending; **M8.0 Research Preparation Completed**  
-**Active Branch**: `feat/dynatree-cre` (`3b39de6`)  
-**Source of Truth**: `docs/research/README.md` · `docs/research/m8/README.md`  
+**Current Phase**: M9.0 (Diagnostics Fold 4) & M9.1 (Fusion Calibration) Completed on Dev (`NEEDS_MORE_EVIDENCE`, keep `F05` / `DT-C4.4`); FewRel Disjoint Protocol Closed (`RD-019`) -> Ready for M9 Part 2 (`M9.1` Decision / `M9.2` `cluster_prompt_weight`) & `M7.6`  
+**Active Branch**: `feat/dynatree-cre` (`5503072`)  
+**Source of Truth**: `docs/research/README.md` · `docs/research/m8/README.md` · `docs/research/m9/README.md`  
 
 ---
 
