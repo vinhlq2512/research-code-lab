@@ -17,6 +17,7 @@ This registry provides a human-readable index and protocol for all benchmark run
 | **`M9.1-DT-C4.4-fusion-calibration`** | Fusion DT-C4.4 từ cache | FewRel A 4+1, fold 4, seed 2021 | CPU cục bộ và Colab | Dev, hai môi trường khớp kết quả | F05 58,75%, min-max 60,00% | [Thiết kế, kết quả và notebook](../docs/research/m9/M9_1_FUSION_CALIBRATION.md) |
 | **`M9.2-W-cluster-weight-screening`** | Sàng lọc `cluster_prompt_weight` (`W-B0`, `0.25`, `0.50`, `1.50` + `W-V0`) | FewRel A 4+1, fold 4, seed 2021 | BERT frozen, Colab Tesla T4 | Đã nghiệm thu (`REJECT`, giữ `w=1.0`) | Toàn bộ biến thể ≤ 57,50% T8 Whole (< 58,75% ref) | [Thiết kế, kết quả và notebook](../docs/research/m9/M9_2_CLUSTER_WEIGHT.md) |
 | **`M9.4-HN-candidate-margin-screening`** | Sàng lọc tuần tự Candidate Margin (`H1 M05/M10/M20`, `W025/W100`, `SC`) | FewRel A 4+1, fold 4, seed 2021 | BERT frozen, Colab Tesla T4 | Đã nghiệm thu (`REJECT`, giữ `w=0.0`) | `m=0.05` bất hoạt (`58,75%`); `m=0.10/0.20` giảm T8 (`57,50%`) | [Thiết kế, kết quả và notebook](../docs/research/m9/M9_4_CANDIDATE_MARGIN.md) |
+| **`M9.5-R-residual-regularization-screening`** | Sàng lọc `R-L2-1e2`, `R-DEC-P1`, `R-DROP-05/10` | FewRel A 4+1, fold 4, seed 2021 | BERT frozen, Colab Tesla T4 | Hoàn tất dev (`NEEDS_MORE_EVIDENCE` cho `L2`; `REJECT` decorr/drop) | `R-L2-1e2` `60,00%` T8, `10,00%` Fgt (`New -1,25%`, `reg=4,6e-6`) | [Thiết kế, kết quả và notebook](../docs/research/m9/M9_5_RESIDUAL_REG.md) |
 
 ---
 
