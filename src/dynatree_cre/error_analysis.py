@@ -257,22 +257,35 @@ def summarize_candidate_records(records: list[dict[str, Any]]) -> dict[str, Any]
 
 @torch.no_grad()
 def prompt_statistics(model: Any, train_stats: dict[str, Any]) -> dict[str, Any]:
-    """Read checkpoint norms and the optional pre-clip gradient summary."""
+    """Read checkpoint component/effective norms and the optional pre-clip gradient summary."""
     bank = model.prompt_bank
     root = bank.root_prompt
+    c_weight = float(getattr(bank.config, "cluster_prompt_weight", 1.0))
+    use_clusters = bool(getattr(bank.config, "use_cluster_prompts", True))
     cluster_norms = {key: value.norm().item() for key, value in bank.cluster_prompts.items()}
-    leaves = {}
+    leaves: dict[int, dict[str, Any]] = {}
     for rel, lid in model.tree.relation_to_node.items():
         leaf = bank.leaf_prompts[lid]
         cid = model.tree.nodes[lid].parent_id
-        cluster = bank.cluster_prompts[cid] if cid in bank.cluster_prompts else None
+        cluster = bank.cluster_prompts[cid] if (use_clusters and cid is not None and cid in bank.cluster_prompts) else None
+        effective = bank.get_effective_prompt(rel, model.tree)
+        weighted_c_norm = float(c_weight * cluster.norm().item()) if cluster is not None else 0.0
         leaves[rel] = {
             "cluster": cid,
             "leaf_norm": leaf.norm().item(),
+            "weighted_cluster_norm": weighted_c_norm,
+            "effective_prompt_norm": effective.norm().item(),
             "leaf_root_cosine": F.cosine_similarity(leaf.flatten(), root.flatten(), dim=0).item() if root is not None else None,
             "leaf_cluster_cosine": F.cosine_similarity(leaf.flatten(), cluster.flatten(), dim=0).item() if cluster is not None else None,
             "root_cluster_cosine": F.cosine_similarity(root.flatten(), cluster.flatten(), dim=0).item() if root is not None and cluster is not None else None,
+            "effective_root_cosine": F.cosine_similarity(effective.flatten(), root.flatten(), dim=0).item() if root is not None else None,
+            "effective_leaf_cosine": F.cosine_similarity(effective.flatten(), leaf.flatten(), dim=0).item(),
         }
+    n_rels = max(1, len(leaves))
+    mean_leaf_norm = sum(row["leaf_norm"] for row in leaves.values()) / n_rels if leaves else 0.0
+    mean_weighted_cluster_norm = sum(row["weighted_cluster_norm"] for row in leaves.values()) / n_rels if leaves else 0.0
+    mean_effective_norm = sum(row["effective_prompt_norm"] for row in leaves.values()) / n_rels if leaves else 0.0
+    mean_raw_cluster_norm = sum(cluster_norms.values()) / len(cluster_norms) if cluster_norms else 0.0
     buffer = io.BytesIO()
     torch.save(model.export_state(), buffer)
     memory = model.memory_breakdown_bytes()
@@ -281,6 +294,15 @@ def prompt_statistics(model: Any, train_stats: dict[str, Any]) -> dict[str, Any]
     tree_vector_bytes = sum(node.prototype.nbytes for node in model.tree.nodes.values() if node.prototype is not None)
     return {
         "root_norm": root.norm().item() if root is not None else None,
+        "use_cluster_prompts": use_clusters,
+        "cluster_prompt_weight": c_weight,
+        "norm_summary": {
+            "mean_leaf_norm": mean_leaf_norm,
+            "mean_raw_cluster_norm": mean_raw_cluster_norm,
+            "mean_weighted_cluster_norm": mean_weighted_cluster_norm,
+            "mean_effective_prompt_norm": mean_effective_norm,
+            "weighted_cluster_to_leaf_ratio": (mean_weighted_cluster_norm / mean_leaf_norm) if mean_leaf_norm > 1e-12 else 0.0,
+        },
         "method_state_bytes": {
             **memory,
             "t1_raw_anchor_bytes": raw_anchor_bytes,

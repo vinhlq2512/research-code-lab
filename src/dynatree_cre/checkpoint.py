@@ -136,6 +136,9 @@ def load_dynatree_checkpoint(
             "query_adapter_temperature": 0.1,
             "query_adapter_drift_weight": 5.0,
         },
+        "prompt": {
+            "cluster_prompt_weight": 1.0,
+        },
         "routing": {
             "cluster_size_eta": 0.0,
             "hybrid_cluster_gamma": 0.0,

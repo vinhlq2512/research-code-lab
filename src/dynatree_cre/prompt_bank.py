@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import torch
@@ -115,25 +116,50 @@ class HierarchicalPromptBank(nn.Module):
         """Return only parameters with requires_grad=True so AdamW weight decay cannot drift old nodes."""
         return [p for p in self.parameters() if p.requires_grad]
 
-    def get_effective_prompt(self, relation_id: int, tree: DynamicSemanticTree) -> torch.Tensor:
-        """Compute P_r^effective = P_root + P_cluster(r) + Delta P_r for a single relation."""
+    def _resolve_cluster_weight(self, cluster_weight_override: float | None = None) -> float:
+        weight = (
+            float(self.config.cluster_prompt_weight)
+            if cluster_weight_override is None
+            else float(cluster_weight_override)
+        )
+        if not (math.isfinite(weight) and weight >= 0.0):
+            raise ValueError(f"cluster_prompt_weight must be finite and >= 0.0, got {weight}.")
+        return weight
+
+    def get_effective_prompt(
+        self,
+        relation_id: int,
+        tree: DynamicSemanticTree,
+        *,
+        cluster_weight_override: float | None = None,
+    ) -> torch.Tensor:
+        """Compute P_r^effective = P_root + w_c * P_cluster(r) + Delta P_r for a single relation."""
         lid = tree.relation_to_node[int(relation_id)]
         cid = tree.nodes[lid].parent_id
         prompt = self.leaf_prompts[lid]
+        c_weight = self._resolve_cluster_weight(cluster_weight_override)
         if self.config.use_cluster_prompts and cid is not None and cid in self.cluster_prompts:
-            prompt = prompt + self.cluster_prompts[cid]
+            if c_weight == 1.0:
+                prompt = prompt + self.cluster_prompts[cid]
+            elif c_weight != 0.0:
+                prompt = prompt + c_weight * self.cluster_prompts[cid]
         if self.config.use_root_prompt and self.root_prompt is not None:
             prompt = prompt + self.root_prompt
         return prompt
 
     def compose_for_relation_ids(
-        self, relation_ids: torch.Tensor, tree: DynamicSemanticTree
+        self,
+        relation_ids: torch.Tensor,
+        tree: DynamicSemanticTree,
+        *,
+        cluster_weight_override: float | None = None,
     ) -> torch.Tensor:
         """Batch-compose independent prompt paths P_r [N, L, d] for a 1D tensor of relation IDs."""
         flat_ids = [int(r) for r in relation_ids.detach().cpu().tolist()]
         leaf_list = [self.leaf_prompts[tree.relation_to_node[r]] for r in flat_ids]
         composed = torch.stack(leaf_list, dim=0)
-        if self.config.use_cluster_prompts:
+        c_weight = self._resolve_cluster_weight(cluster_weight_override)
+        if self.config.use_cluster_prompts and c_weight != 0.0:
             c_list = []
             has_any_cluster = False
             for r in flat_ids:
@@ -144,7 +170,8 @@ class HierarchicalPromptBank(nn.Module):
                 else:
                     c_list.append(torch.zeros(self.prompt_length, self.hidden_size, device=composed.device, dtype=composed.dtype))
             if has_any_cluster:
-                composed = composed + torch.stack(c_list, dim=0)
+                c_stack = torch.stack(c_list, dim=0)
+                composed = composed + (c_stack if c_weight == 1.0 else c_weight * c_stack)
         if self.config.use_root_prompt and self.root_prompt is not None:
             composed = composed + self.root_prompt.unsqueeze(0)
         return composed
@@ -155,13 +182,17 @@ class HierarchicalPromptBank(nn.Module):
         leaf_weights: torch.Tensor,
         cluster_ids_ordered: list[str] | None = None,
         cluster_weights: torch.Tensor | None = None,
+        *,
+        cluster_weight_override: float | None = None,
     ) -> torch.Tensor:
-        """Compose [B, L, d] batch prompts: P_root + sum_v beta_v P_v + sum_r alpha_r Delta P_r."""
+        """Compose [B, L, d] batch prompts: P_root + w_c * sum_v beta_v P_v + sum_r alpha_r Delta P_r."""
         leaf_stack = torch.stack([self.leaf_prompts[lid] for lid in leaf_ids_ordered], dim=0)
         composed = torch.einsum("br,rld->bld", leaf_weights, leaf_stack)
 
+        c_weight = self._resolve_cluster_weight(cluster_weight_override)
         if (
             self.config.use_cluster_prompts
+            and c_weight != 0.0
             and cluster_ids_ordered is not None
             and cluster_weights is not None
             and len(cluster_ids_ordered) > 0
@@ -169,7 +200,8 @@ class HierarchicalPromptBank(nn.Module):
             cluster_stack = torch.stack(
                 [self.cluster_prompts[cid] for cid in cluster_ids_ordered], dim=0
             )
-            composed = composed + torch.einsum("bc,cld->bld", cluster_weights, cluster_stack)
+            c_term = torch.einsum("bc,cld->bld", cluster_weights, cluster_stack)
+            composed = composed + (c_term if c_weight == 1.0 else c_weight * c_term)
 
         if self.config.use_root_prompt and self.root_prompt is not None:
             composed = composed + self.root_prompt.unsqueeze(0)

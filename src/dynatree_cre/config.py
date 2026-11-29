@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -65,6 +66,7 @@ class PromptConfig:
     init_strategy: str = "normal"  # normal | embedding_stats | zero_leaf
     use_root_prompt: bool = True
     use_cluster_prompts: bool = True
+    cluster_prompt_weight: float = 1.0
     freeze_old_root: bool = True
     freeze_old_clusters: bool = True
     freeze_old_leaves: bool = True
@@ -235,6 +237,9 @@ class DynaTreeConfig:
             raise ValueError("Split/merge/reparenting are out of MVP scope (M7 only).")
         if self.tree.cluster_weighting not in ("equal_relation", "sample_count"):
             raise ValueError(f"Unsupported cluster_weighting: {self.tree.cluster_weighting}")
+
+        if not (math.isfinite(float(self.prompt.cluster_prompt_weight)) and float(self.prompt.cluster_prompt_weight) >= 0.0):
+            raise ValueError("prompt.cluster_prompt_weight must be finite and >= 0.0.")
 
         if self.memory.exemplar_budget != 0:
             raise ValueError("Strict rehearsal-free MVP requires memory.exemplar_budget == 0.")

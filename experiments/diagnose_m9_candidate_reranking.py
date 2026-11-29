@@ -45,13 +45,17 @@ OUTPUTS = (
 
 
 def load_reference_stream(
-    config: DynaTreeConfig, holdout: int | None, *, historical_audit: bool = False,
+    config: DynaTreeConfig,
+    holdout: int | None,
+    *,
+    historical_audit: bool = False,
+    reference_config: Path = REFERENCE_CONFIG,
 ):
     """Verify the known seed-2021 benchmark before using test or support-only partitions."""
-    benchmark = DynaTreeConfig.from_yaml(REFERENCE_CONFIG)
+    benchmark = DynaTreeConfig.from_yaml(reference_config)
     for section in ("method", "prototype", "tree", "prompt", "routing", "classifier", "loss", "memory", "training", "transfer"):
         if getattr(config, section) != getattr(benchmark, section):
-            raise ValueError(f"DT-C4.4 reference configuration mismatch in {section}.")
+            raise ValueError(f"Reference configuration mismatch in {section} (expected {reference_config.name}).")
     expected = benchmark.experiment
     for key in ("dataset", "track", "seed", "task_distribution", "split_subdir", "task_order_strategy", "train_shot", "test_shot"):
         if getattr(config.experiment, key) != getattr(expected, key):
@@ -89,6 +93,7 @@ def main() -> None:
     parser.add_argument("--run-dir", type=Path, required=True, help="Trusted original run with model checkpoints")
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--backbone-revision", required=True)
+    parser.add_argument("--reference-config", type=Path, default=REFERENCE_CONFIG, help="Expected variant YAML to validate against")
     parser.add_argument("--allow-historical-checkpoints", action="store_true", help="Permit original M7.4 checkpoint without SHA sidecar")
     parser.add_argument("--last-stage-only", action="store_true")
     parser.add_argument("--allow-hub-download", action="store_true")
@@ -112,7 +117,12 @@ def main() -> None:
         and git_info.get("commit") == "04298ea266acb475837e21f6935f7f96789b8f87"
         and holdout is None
     )
-    stream = load_reference_stream(config, holdout, historical_audit=historical_audit)
+    stream = load_reference_stream(
+        config,
+        holdout,
+        historical_audit=historical_audit,
+        reference_config=args.reference_config,
+    )
     overlap = audit_split_overlap(stream)
     if (source["dataset_fingerprint"], source["task_order_fingerprint"]) != (
         stream.dataset_fingerprint, stream.task_order_fingerprint
@@ -172,9 +182,15 @@ def main() -> None:
     (args.output_dir / "reference_parity.json").write_text(json.dumps(parity, indent=2), encoding="utf-8")
     config_hash = hashlib.sha256(json.dumps(config.to_dict(), sort_keys=True).encode()).hexdigest()
     valid = all(item["matches_saved_aggregate"] for item in parity.values())
+    ref_resolved = args.reference_config.resolve()
+    exp_label = (
+        "M9.0-DT-C4.4-diagnostics"
+        if ref_resolved == REFERENCE_CONFIG.resolve()
+        else f"{config.experiment.experiment_id}-diagnostics"
+    )
     manifest = {
-        "experiment_id": "M9.0-DT-C4.4-diagnostics",
-        "milestone": "M9.0",
+        "experiment_id": exp_label,
+        "milestone": "M9.0" if ref_resolved == REFERENCE_CONFIG.resolve() else config.experiment.experiment_id.split("-", 1)[0],
         "variant": config.method.variant,
         "seed": config.experiment.seed,
         "dataset": config.experiment.dataset,
