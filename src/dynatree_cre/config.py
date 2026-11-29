@@ -171,6 +171,13 @@ class TransferConfig:
     probe_include_singleton_control: bool = True
     # Future M8.3-M8.5 defaults
     assignment_policy: str = "semantic"  # semantic | random | direct_transfer | mlp_transfer
+    insertion_minimum_transfer: float = 0.0
+    use_margin_gate: bool = False
+    margin_gate_delta: float = 0.0
+    neutral_band_delta: float = 0.01
+    rejected_fallback_policy: str = "singleton"  # singleton | semantic_group
+    random_create_prob: float = 0.20
+    random_t1_num_clusters: int = 4
     retain_historical_pairs: bool = False
 
 
@@ -301,6 +308,14 @@ class DynaTreeConfig:
             raise ValueError(
                 f"Unsupported transfer.probe_classifier_protocol: {self.transfer.probe_classifier_protocol}"
             )
+        if self.transfer.rejected_fallback_policy not in ("singleton", "semantic_group"):
+            raise ValueError(
+                f"Unsupported transfer.rejected_fallback_policy: {self.transfer.rejected_fallback_policy}"
+            )
+        if not (0.0 <= float(self.transfer.random_create_prob) <= 1.0):
+            raise ValueError("transfer.random_create_prob must be in [0.0, 1.0].")
+        if int(self.transfer.random_t1_num_clusters) < 1:
+            raise ValueError("transfer.random_t1_num_clusters must be >= 1.")
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

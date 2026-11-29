@@ -137,3 +137,27 @@ class AggregatedTransferPair:
     total_runtime_ms: float
     valid: bool
     fold_results: list[TransferProbeResult] = field(default_factory=list)
+
+
+@dataclass
+class NodeAssignment:
+    """Single new-relation placement decision produced by a TreeAssignmentPolicy."""
+
+    relation_id: int
+    action: str  # "insert_existing_cluster" | "create_cluster" | "create_grouped_cluster"
+    target_cluster_id: str | None = None
+    group_key: str | None = None
+    transfer_score: float | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class TaskAssignmentSummary:
+    """Complete per-task assignment output, decisions, and transfer metrics."""
+
+    task_id: int
+    policy_name: str
+    assignments: list[NodeAssignment]
+    decisions: list[dict[str, Any]]
+    metrics: dict[str, Any] = field(default_factory=dict)
+    probe_pairs_raw: list[dict[str, Any]] = field(default_factory=list)

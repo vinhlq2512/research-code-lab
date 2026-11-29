@@ -665,4 +665,5 @@ def evaluate_task_transfer_matrix(
             json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8"
         )
 
+    summary["pair_records"] = pair_records
     return summary

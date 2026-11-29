@@ -12,9 +12,9 @@
 | **TA-B0** | Flat Root + Leaf (`Candidate Rerank`) | Group B | Control không chia sẻ cluster prompt (cùng $P_{\text{root}} + \Delta P_r$) | RQ3, RQ4, H5 | FewRel Std (dev `2021`) | `PLANNED` |
 | **TA-B1** | Random Cluster Tree | Group B | Control chia sẻ tham số ngẫu nhiên (cùng budget cụm) | RQ3, H5 | FewRel Std (dev `2021`) | `PLANNED` |
 | **TA-B2** | Semantic Tree (`DT-C4.4` Matched) | Group B | Mốc đối chiếu tổ chức theo `t1_centered_cosine` cùng retrieval/classifier | RQ3, H5 | FewRel Std (dev `2021`) | `PLANNED` |
-| **TA-G1** | Gradient Alignment Diagnostic ($A_{ij}$) | Group A | So sánh gradient cosine với `raw_cosine` & `t1_centered_cosine` | RQ1, RQ2, H1, H2 | FewRel T1 (dev `2021`) | `PLANNED` |
-| **TA-G2** | Directional Lookahead Diagnostic ($D_{i\rightarrow j}$) | Group A | Kiểm tra bất đối xứng chuyển giao và xung đột hướng | RQ2, H3 | FewRel T1 (dev `2021`) | `PLANNED` |
-| **TA-V1** | Direct Transfer Tree (`Full Probe`) | Group A/B | Gán cụm bằng `DirectTransferProbe` (3s/2q, 3 folds, 3 steps + 0-step diag) | RQ1, RQ3, RQ4, H4, H5, H8 | FewRel T1–T2 smoke $\rightarrow$ Std 8 tasks (dev `2021`) | `PLANNED` *(Gate A)* |
+| **TA-G1** | Gradient Alignment Diagnostic ($A_{ij}$) | Group A | So sánh gradient cosine với `raw_cosine` & `t1_centered_cosine` | RQ1, RQ2, H1, H2 | FewRel T1 (dev `2021`) | `COMPLETED_REAL` (`m8_1_gradient_colab_results/`) |
+| **TA-G2** | Directional Lookahead Diagnostic ($D_{i\rightarrow j}$) | Group A | Kiểm tra bất đối xứng chuyển giao và xung đột hướng | RQ2, H3 | FewRel T1 (dev `2021`) | `COMPLETED_REAL` (`m8_1_gradient_colab_results/`) |
+| **TA-V1** | Direct Transfer Tree (`Full Probe`) | Group A/B | Gán cụm bằng `DirectTransferProbe` (3s/2q, 3 folds, 3 steps + 0-step diag) | RQ1, RQ3, RQ4, H4, H5, H8 | FewRel T1–T2 smoke $\rightarrow$ Std 8 tasks (dev `2021`) | `T1-T2 SMOKE COMPLETED_REAL` (`m8_2_probe_smoke_colab_results/`); 8-task `PLANNED` *(Gate A)* |
 | **TA-V2** | Linear Transfer Predictor (`6 -> 1`) | Group C | Baseline tuyến tính học từ direct probe targets | RQ5, H6 | FewRel Std (dev `2021`) | `PLANNED` *(Sau Gate A)* |
 | **TA-V3** | MLP Semantic Predictor (`129p`) | Group C | Cùng kiến trúc MLP nhưng giám sát bằng semantic pseudo-target | RQ5, H6 | FewRel Std (dev `2021`) | `PLANNED` *(Sau Gate A)* |
 | **TA-V4** | MLP Transfer Predictor (`129p`) | Group C | Kiểm chứng dự đoán grouped holdout & prequential trên $T_{\text{abs}}$ | RQ5, H6 | FewRel Std (dev `2021`) | `PLANNED` *(Sau Gate A)* |

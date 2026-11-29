@@ -74,6 +74,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--hybrid-cluster-gamma", type=float, default=None)
     parser.add_argument("--train-mode", type=str, default=None)
     parser.add_argument("--task-distribution", type=str, default=None)
+    parser.add_argument("--transfer-enabled", action="store_true")
+    parser.add_argument("--assignment-policy", type=str, default=None)
+    parser.add_argument("--insertion-minimum-transfer", type=float, default=None)
+    parser.add_argument("--probe-adaptation-steps", type=int, default=None)
+    parser.add_argument("--probe-num-folds", type=int, default=None)
+    parser.add_argument("--rejected-fallback-policy", type=str, default=None)
+    parser.add_argument("--random-create-prob", type=float, default=None)
     parser.add_argument("--resume-from", type=str, default=None, help="Checkpoint state.pt to resume from")
     parser.add_argument("--allow-hub-download", action="store_true", help="Allow HF hub download if not cached")
     return parser.parse_args()
@@ -142,6 +149,20 @@ def main() -> None:
         config.routing.train_mode = args.train_mode
     if args.task_distribution is not None:
         config.experiment.task_distribution = args.task_distribution
+    if args.transfer_enabled:
+        config.transfer.enabled = True
+    if args.assignment_policy is not None:
+        config.transfer.assignment_policy = args.assignment_policy
+    if args.insertion_minimum_transfer is not None:
+        config.transfer.insertion_minimum_transfer = float(args.insertion_minimum_transfer)
+    if args.probe_adaptation_steps is not None:
+        config.transfer.probe_adaptation_steps = int(args.probe_adaptation_steps)
+    if args.probe_num_folds is not None:
+        config.transfer.probe_num_folds = int(args.probe_num_folds)
+    if args.rejected_fallback_policy is not None:
+        config.transfer.rejected_fallback_policy = args.rejected_fallback_policy
+    if args.random_create_prob is not None:
+        config.transfer.random_create_prob = float(args.random_create_prob)
     config.validate()
 
     out_dir = Path(config.experiment.output_dir)

@@ -305,6 +305,97 @@ class DynamicSemanticTree:
         self.topology_history.append(record)
         return record
 
+    def commit_relation_assignments(
+        self,
+        prototypes: dict[int, RelationPrototype],
+        assignments: list[Any],
+        task_id: int,
+        config: TreeConfig,
+    ) -> dict[str, Any]:
+        """Commit pre-computed TreeAssignmentPolicy decisions without modifying old leaf parents."""
+        existing_clusters = set(self.cluster_ids())
+        existing_leaves = set(self.relation_to_node.keys())
+        events: list[dict[str, Any]] = []
+        created_groups: dict[str, str] = {}
+
+        if not self.initialized:
+            self.nodes["root"] = TreeNode(
+                node_id="root",
+                node_type="root",
+                parent_id=None,
+                children_ids=[],
+                depth=0,
+                created_at_task=int(task_id),
+                prototype=None,
+            )
+            self.effective_threshold = self._resolve_threshold(
+                [prototypes[r] for r in sorted(prototypes.keys())], config
+            )
+
+        for item in sorted(assignments, key=lambda a: int(a.relation_id)):
+            rel_id = int(item.relation_id)
+            if rel_id in existing_leaves or rel_id in self.relation_to_node:
+                raise ValueError(f"Duplicate relation_id {rel_id} cannot overwrite existing node.")
+            proto = prototypes[rel_id]
+            if proto.prototype_vector.shape != (self.rep_dim,):
+                raise ValueError(f"Prototype dim mismatch for relation {rel_id}.")
+
+            action = str(item.action)
+            if action == "insert_existing_cluster":
+                cid = str(item.target_cluster_id)
+                if cid not in existing_clusters:
+                    raise ValueError(
+                        f"insert_existing_cluster target '{cid}' is not in frozen start-of-task snapshot."
+                    )
+                self._add_leaf_to_cluster(cid, proto, task_id=task_id)
+                events.append(
+                    {
+                        "action": "insert_existing_cluster",
+                        "relation_id": rel_id,
+                        "cluster_id": cid,
+                        "transfer_score": getattr(item, "transfer_score", None),
+                    }
+                )
+            elif action in ("create_cluster", "create_grouped_cluster"):
+                gkey = getattr(item, "group_key", None)
+                if action == "create_grouped_cluster" and gkey is not None and gkey in created_groups:
+                    new_cid = created_groups[gkey]
+                    self._add_leaf_to_cluster(new_cid, proto, task_id=task_id)
+                    events.append(
+                        {
+                            "action": "attach_leaf_new_group",
+                            "relation_id": rel_id,
+                            "cluster_id": new_cid,
+                            "transfer_score": getattr(item, "transfer_score", None),
+                        }
+                    )
+                else:
+                    new_cid, _ = self._create_cluster_with_leaf(proto, task_id=task_id)
+                    if gkey is not None:
+                        created_groups[str(gkey)] = new_cid
+                    events.append(
+                        {
+                            "action": "create_cluster",
+                            "relation_id": rel_id,
+                            "cluster_id": new_cid,
+                            "transfer_score": getattr(item, "transfer_score", None),
+                        }
+                    )
+            else:
+                raise ValueError(f"Unsupported tree assignment action: {action}")
+
+        self.initialized = True
+        self.validate_invariants()
+        record = {
+            "task_id": int(task_id),
+            "threshold": float(self.effective_threshold) if self.effective_threshold is not None else 0.0,
+            "num_clusters_after": len(self.cluster_ids()),
+            "num_leaves_after": len(self.leaf_ids()),
+            "events": events,
+        }
+        self.topology_history.append(record)
+        return record
+
     def validate_invariants(self, expected_relation_ids: list[int] | None = None) -> None:
         """Verify all structural tree invariants defined in METHOD_SPEC §2.3."""
         roots = [nid for nid, n in self.nodes.items() if n.node_type == "root"]

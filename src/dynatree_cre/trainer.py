@@ -23,6 +23,7 @@ from src.dynatree_cre.checkpoint import (
 from src.dynatree_cre.config import DynaTreeConfig
 from src.dynatree_cre.diagnostic import compute_m7_routing_decomposition
 from src.dynatree_cre.query_adapter import supervised_contrastive_loss
+from src.dynatree_cre.transfer.assignment_policy import build_assignment_policy
 from src.dynatree_cre.metrics import (
     PerformanceMatrix,
     compute_accuracy,
@@ -827,10 +828,38 @@ class DynaTreeContinualTrainer:
             new_protos = self._phase_b_build_prototypes(task)
             self._last_adapter_stats = self._train_query_adapter_phase(task)
 
-            # Phase C: Update Dynamic Semantic Prompt Tree
-            topo_event = self.model.tree.insert_task_relations(
-                new_protos, task_id=task.task_id, config=self.config.tree
-            )
+            # Phase C: Update Dynamic Semantic Prompt Tree (via Semantic or M8 Transfer Policy)
+            transfer_summary_dict: dict[str, Any] | None = None
+            if (
+                self.config.transfer.enabled
+                and self.config.transfer.assignment_policy != "semantic"
+            ):
+                policy = build_assignment_policy(self.config)
+                probe_dir = (
+                    self.output_dir / "tree_assignments" / f"task_{task_id + 1:02d}_probe"
+                    if task_id > 0 and self.config.transfer.assignment_policy == "direct_transfer"
+                    else None
+                )
+                topo_event, assign_summary = policy.apply_task(
+                    model=self.model,
+                    task=task,
+                    new_prototypes=new_protos,
+                    probe_output_dir=probe_dir,
+                )
+                transfer_summary_dict = {
+                    "task_id": assign_summary.task_id,
+                    "policy_name": assign_summary.policy_name,
+                    "metrics": assign_summary.metrics,
+                    "decisions": assign_summary.decisions,
+                }
+                write_json(
+                    self.output_dir / "tree_assignments" / f"task_{task_id + 1:02d}.json",
+                    transfer_summary_dict,
+                )
+            else:
+                topo_event = self.model.tree.insert_task_relations(
+                    new_protos, task_id=task.task_id, config=self.config.tree
+                )
             tree_metrics = self.model.tree.compute_metrics(prev_cluster_protos or None)
             prev_cluster_protos = {
                 cid: self.model.tree.nodes[cid].prototype.copy()
@@ -864,6 +893,8 @@ class DynaTreeContinualTrainer:
                 "eval_stats": eval_stats,
                 "memory_bytes": self.model.memory_breakdown_bytes(),
             }
+            if transfer_summary_dict is not None:
+                stage_rec["transfer_summary"] = transfer_summary_dict
             self.stage_records.append(stage_rec)
 
             ckpt_path = save_dynatree_checkpoint(
@@ -960,6 +991,36 @@ class DynaTreeContinualTrainer:
             "total_bert_sample_forward_passes": int(self.model.query_encoder.total_forward_samples),
         }
         write_json(self.output_dir / "resource_metrics.json", resource_payload)
+        transfer_stages = [r["transfer_summary"] for r in self.stage_records if "transfer_summary" in r]
+        if transfer_stages:
+            t2_plus = [s for s in transfer_stages if s["task_id"] > 0]
+            write_json(
+                self.output_dir / "transfer_metrics.json",
+                {
+                    "assignment_policy": self.config.transfer.assignment_policy,
+                    "insertion_minimum_transfer": float(self.config.transfer.insertion_minimum_transfer),
+                    "rejected_fallback_policy": self.config.transfer.rejected_fallback_policy,
+                    "mean_existing_cluster_reuse_rate": (
+                        float(np.mean([s["metrics"].get("existing_cluster_reuse_rate", 0.0) for s in t2_plus]))
+                        if t2_plus
+                        else 0.0
+                    ),
+                    "mean_semantic_cen_agreement": (
+                        float(
+                            np.mean([s["metrics"].get("assignment_agreement_with_semantic_cen", 0.0) for s in t2_plus])
+                        )
+                        if t2_plus and "assignment_agreement_with_semantic_cen" in t2_plus[0]["metrics"]
+                        else None
+                    ),
+                    "total_probe_wall_time_ms": float(
+                        sum(float(s["metrics"].get("probe_wall_time_ms", 0.0)) for s in t2_plus)
+                    ),
+                    "total_probe_bert_forward_samples": int(
+                        sum(int(s["metrics"].get("probe_bert_forward_samples", 0)) for s in t2_plus)
+                    ),
+                    "stages": transfer_stages,
+                },
+            )
         anchor_policy = (
             "rehearsal_free_raw_prototype_anchors_only"
             if self.config.prototype.use_query_adapter
