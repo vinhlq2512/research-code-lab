@@ -812,6 +812,60 @@ experiments:
       notebook_path: notebooks/m9_1_colab_fusion_calibration_seed2021.ipynb
       config_path: configs/dynatree_cre/m9_1_fusion_calibration_support_fold4_seed2021.json
 
+  - id: M9.2-W-cluster-weight-screening
+    title: M9.2 — Sàng lọc hệ số cluster_prompt_weight và W-V0 diagnostic
+    method: dynatree_cre
+    execution_mode: google_colab_gpu
+    status: completed_real
+    date: '2026-11-29'
+    evaluation_role: development_support_holdout
+    git_commit: 098124a172468f307a7b909544d50cf5ba72785f
+    dataset_fingerprint: 9d4ade6ae00ad2ee170d1ac59b06f426856e018242e320e45e80066de1714ce6
+    task_order_fingerprint: ab4bc736aa47a016d16e488ffac55c2724b952eff38cd51a2b2b5ecd78abbc87
+    hardware:
+      gpu: Tesla T4
+    results:
+      reference_dt_c4_4_t8_whole: 0.5875
+      reference_dt_c4_4_forgetting: 0.12857142857142856
+      variants:
+        W-B0:
+          run_id: 20261129T101658Z
+          final_ncm_whole_accuracy: 0.55
+          average_incremental_accuracy: 0.6364955357142858
+          average_forgetting: 0.1714285714285714
+          conditional_rerank_ncm_accuracy: 0.6376811594202898
+          within_cluster_errors: 26
+        W-025:
+          run_id: 20261129T102041Z
+          final_ncm_whole_accuracy: 0.5625
+          average_incremental_accuracy: 0.6691220238095238
+          average_forgetting: 0.1857142857142857
+          conditional_rerank_ncm_accuracy: 0.6521739130434783
+          within_cluster_errors: 25
+        W-050:
+          run_id: 20261129T102437Z
+          final_ncm_whole_accuracy: 0.575
+          average_incremental_accuracy: 0.6428422619047618
+          average_forgetting: 0.12857142857142856
+          conditional_rerank_ncm_accuracy: 0.6666666666666666
+          within_cluster_errors: 24
+        W-150:
+          run_id: 20261129T102830Z
+          final_ncm_whole_accuracy: 0.5375
+          average_incremental_accuracy: 0.6237053571428571
+          average_forgetting: 0.1571428571428571
+          conditional_rerank_ncm_accuracy: 0.6231884057971014
+          within_cluster_errors: 28
+    research_decision: REJECT
+    artifacts:
+      results_dir: runs/m9_2_colab_results/support_fold_4/seed_2021
+      summary_json: runs/m9_2_colab_results/support_fold_4/seed_2021/comparison_summary.json
+      w_v0_json: runs/m9_2_colab_results/support_fold_4/seed_2021/w_v0_inference_only.json
+      zip_bundle: m9_2_colab_results.zip
+      zip_sha256: b2f05e78621c70fe7ee644ae491db92c41fcde62c699bebf738f396f0e8752af
+      notebook_path: notebooks/m9_2_colab_cluster_weight_seed2021.ipynb
+      report: docs/research/m9/M9_2_CLUSTER_WEIGHT.md
+
 
 
 

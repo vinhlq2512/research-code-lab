@@ -54,3 +54,37 @@ Theo [EXPERIMENT_PLAN.md](EXPERIMENT_PLAN.md), tiến hành theo 2 bước:
    - `W-V0` inference-only mismatch diagnostic (tùy chọn nếu đã có checkpoint M9.0 trên Drive).
    - Stage 1 Screening (`W-B0`, `W-025`, `W-050`, `W-150`) + `diagnose_m9_candidate_reranking.py` với `--reference-config`.
    - Xuất bảng đối chiếu và tải `m9_2_colab_results.zip` về local để nghiệm thu.
+
+---
+
+## 5. Kết quả thực nghiệm trên Colab (Tesla T4, Fold 4, Seed 2021)
+
+- **Nguồn bundle:** `m9_2_colab_results.zip` (`SHA-256: b2f05e78621c70fe7ee644ae491db92c41fcde62c699bebf738f396f0e8752af`), code commit `098124a172468f307a7b909544d50cf5ba72785f`, `dataset_fingerprint: 9d4ade6ae0`, toàn bộ 4 lượt retrain đều đạt `reference_parity = True` ở mọi stage `T1..T8`.
+
+### 5.1. `W-V0` — Inference-Only Mismatch Diagnostic (trên checkpoint T8 của M9.0 `20261129T054455Z`)
+| Inference Weight ($w_c$) | Whole T8 | Cond Acc | Prompted Acc | Gold Absent | Rerank Fail | Within-Cluster Err | Mean $\|P_{\text{eff}}\|$ |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| `1.00` (M9.0 Ref) | `58,75% (47/80)` | `68,12%` | `52,50%` | `11` | `22` | `22` | — |
+| `0.25` (`W-V0`) | `57,50% (46/80)` | `66,67%` | `55,00%` | `11` | `23` | `24` | `3,142` |
+| `0.00` (`W-V0`) | `55,00% (44/80)` | `63,77%` | `52,50%` | `11` | `25` | `25` | `2,973` |
+
+### 5.2. Stage 1 — Retrain nhất quán (`FewRel A`, `320 fit / 80 holdout`, `K=5`, `F05`)
+| Variant | $w_c$ | Whole T8 | AIA | Forgetting | New-Arrival | T8 Old / New | Cond Acc T8 | Prompted T8 | WithinErr | Prompt Mem | Mean $\|w_c P_c\|$ | Mean $\|P_{\text{eff}}\|$ |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **`DT-C4.4` (M9.0 Ref)** | `1.00` | **`58,75%`** (`47/80`) | `63,94%` | **`12,86%`** | `70,00%` | `58,57% / 60,00%` | **`68,12%`** | **`52,50%`** | **`22`** | `2.040 KB` | `2,213` | — |
+| **`W-B0`** (`20261129T101658Z`) | `false` | `55,00%` (`44/80`) | `63,65%` | `17,14%` | `68,75%` | `54,29% / 60,00%` | `63,77%` | `45,00%` | `26` | `1.944 KB` | `0,000` | `2,982` |
+| **`W-025`** (`20261129T102041Z`) | `0.25` | `56,25%` (`45/80`) | **`66,91%`** | `18,57%` | **`71,25%`** | `55,71% / 60,00%` | `65,22%` | `47,50%` | `25` | `2.040 KB` | `0,563` | `3,099` |
+| **`W-050`** (`20261129T102437Z`) | `0.50` | `57,50%` (`46/80`) | `64,28%` | `12,86%` | `68,75%` | `57,14% / 60,00%` | `66,67%` | `46,25%` | `24` | `2.040 KB` | `1,123` | `3,381` |
+| **`W-150`** (`20261129T102830Z`) | `1.50` | `53,75%` (`43/80`) | `62,37%` | `15,71%` | `67,50%` | `54,29% / 50,00%` | `62,32%` | `50,00%` | `28` | `2.040 KB` | `3,396` | `4,907` |
+
+- **Retrieval cố định ở cả 5 biến thể:** `R@5 = 86,25%` (`69/80`), `gold_absent = 11`, `MRR = 0,7053`.
+- **Support Gap (`T8 fit vs holdout`):** `100,00% vs 60,00%` ở `DT-C4.4`, `W-B0`, `W-025`, `W-050`; và `100,00% vs 50,00%` ở `W-150`. Nhánh prompted vẫn tạo nhiều lỗi mới hơn sửa lỗi (`Raw+ -> P- = 11..16` > `Raw- -> P+ = 5..8`).
+
+---
+
+## 6. Kết luận M9.2 (`REJECT`)
+
+1. **Không bác bỏ được $H_0$ trên đích T8 / Gates 1–2:** Mọi cấu hình giảm hoặc tăng $w_c$ (`W-B0`, `0.25`, `0.50`, `1.50`) đều **thua `DT-C4.4 (w=1.0)`** ở `Whole T8` (`53,75%–57,50% < 58,75%`), `Conditional T8` (`62,32%–66,67% < 68,12%`), `Prompted T8` (`45,00%–50,00% < 52,50%`) và làm tăng `Within-Cluster Errors` (`24–28 > 22`).
+2. **Vi phạm Gate 2 ở các biến thể giảm mạnh `P_cluster`:** `W-025` dù tăng AIA sớm (`66,91%` nhờ `T1=80%`, `T2=70%`) nhưng làm Forgetting vọt lên **`18,57%`** (`+5,71` điểm % > ngưỡng `+0,5` pp), còn `W-B0` làm Forgetting tăng lên `17,14%` và tụt `-3,75%` Whole T8 — chứng tỏ `P_cluster` ở trọng số `1.0` có tác dụng chống quên có ích chứ không đơn thuần gây hại.
+3. **Quyết định:** Đóng **M9.2 / W** với trạng thái **`REJECT`**, không mở rộng `W-075` hay học tham số scalar cho $w_c$; giữ nguyên `cluster_prompt_weight = 1.0` của `DT-C4.4`. Nguyên nhân nút thắt nằm ở loss phân biệt biên giữa quan hệ đúng và hard negatives cùng cụm (`SupportGap 100% vs 60%`) -> chuyển sang **`M9.4 / HN` (Candidate Margin Loss)**.
+
