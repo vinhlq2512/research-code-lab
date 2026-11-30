@@ -1091,6 +1091,59 @@ experiments:
       notebook_path: notebooks/m9_3_colab_semantic_init_seed2021.ipynb
       report: docs/research/m9/M9_3_SEMANTIC_INIT.md
 
+  - id: M9.7-SC-multiparent-prompts-screening
+    title: M9.7 — Sàng lọc Multi-Parent Soft Cluster Mixture (SC-K2-UNI, SC-K2-SEM, SC-K3-SEM, SC-K2-RECOMP)
+    method: dynatree_cre
+    execution_mode: google_colab_gpu
+    status: completed_real
+    date: '2026-11-30'
+    evaluation_role: development_support_holdout
+    git_commit: bab67f72421dd6ef2d515ada1fa5ff4d594fbd86
+    dataset_fingerprint: 9d4ade6ae00ad2ee170d1ac59b06f426856e018242e320e45e80066de1714ce6
+    task_order_fingerprint: ab4bc736aa47a016d16e488ffac55c2724b952eff38cd51a2b2b5ecd78abbc87
+    hardware:
+      gpu: Tesla T4
+    results:
+      reference_dt_c4_4_t8_whole: 0.5875
+      variants:
+        SC-K2-UNI:
+          run_id: 20261130T152811Z
+          final_ncm_whole_accuracy: 0.5875
+          average_incremental_accuracy: 0.6513839285714286
+          average_forgetting: 0.12857142857142856
+          conditional_rerank_ncm_accuracy: 0.6811594202898551
+          prompted_accuracy: 0.5
+        SC-K2-SEM:
+          run_id: 20261130T153132Z
+          final_ncm_whole_accuracy: 0.6
+          average_incremental_accuracy: 0.669672619047619
+          average_forgetting: 0.14285714285714285
+          conditional_rerank_ncm_accuracy: 0.6956521739130435
+          prompted_accuracy: 0.4875
+          sweep_k10_whole_accuracy: 0.625
+        SC-K3-SEM:
+          run_id: 20261130T153519Z
+          final_ncm_whole_accuracy: 0.6
+          average_incremental_accuracy: 0.6537202380952381
+          average_forgetting: 0.11428571428571428
+          conditional_rerank_ncm_accuracy: 0.6956521739130435
+          prompted_accuracy: 0.475
+        SC-K2-RECOMP:
+          run_id: 20261130T153903Z
+          final_ncm_whole_accuracy: 0.6
+          average_incremental_accuracy: 0.6736011904761905
+          average_forgetting: 0.14285714285714285
+          conditional_rerank_ncm_accuracy: 0.6956521739130435
+          prompted_accuracy: 0.4875
+    research_decision: ACCEPT_FOR_CONFIRMATION
+    artifacts:
+      results_dir: runs/m9_7_colab_results
+      summary_json: runs/m9_7_colab_results/comparison_summary.json
+      zip_bundle: m9_7_colab_results.zip
+      zip_sha256: 652f21e590820084a24d5f3e641d02244a7e280d08bce3deae0cc532a2491c5f
+      notebook_path: notebooks/m9_7_colab_multiparent_prompts_seed2021.ipynb
+      report: docs/research/m9/M9_7_MULTIPARENT_PROMPTS.md
+
 
 
 
