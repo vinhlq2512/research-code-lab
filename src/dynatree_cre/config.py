@@ -69,6 +69,10 @@ class PromptConfig:
     use_root_prompt: bool = True
     use_cluster_prompts: bool = True
     cluster_prompt_weight: float = 1.0
+    cluster_parent_mode: str = "hard"  # hard | top_k_uniform | top_k_semantic
+    cluster_parent_top_k: int = 1
+    cluster_parent_temperature: float = 0.2
+    freeze_old_parent_mixtures: bool = True
     leaf_prompt_dropout: float = 0.0
     freeze_old_root: bool = True
     freeze_old_clusters: bool = True
@@ -273,6 +277,15 @@ class DynaTreeConfig:
             raise ValueError("prompt.semantic_init_eta must be finite and > 0.0.")
         if not (math.isfinite(float(self.prompt.cluster_prompt_weight)) and float(self.prompt.cluster_prompt_weight) >= 0.0):
             raise ValueError("prompt.cluster_prompt_weight must be finite and >= 0.0.")
+        if self.prompt.cluster_parent_mode not in ("hard", "top_k_uniform", "top_k_semantic"):
+            raise ValueError(f"Unsupported prompt.cluster_parent_mode: {self.prompt.cluster_parent_mode}")
+        if int(self.prompt.cluster_parent_top_k) < 1:
+            raise ValueError("prompt.cluster_parent_top_k must be >= 1.")
+        if not (
+            math.isfinite(float(self.prompt.cluster_parent_temperature))
+            and float(self.prompt.cluster_parent_temperature) > 0.0
+        ):
+            raise ValueError("prompt.cluster_parent_temperature must be finite and > 0.0.")
         if not (math.isfinite(float(self.prompt.leaf_prompt_dropout)) and 0.0 <= float(self.prompt.leaf_prompt_dropout) < 1.0):
             raise ValueError("prompt.leaf_prompt_dropout must be finite and in [0.0, 1.0).")
 

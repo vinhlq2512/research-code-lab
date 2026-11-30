@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import math
 from typing import Any
 
+import numpy as np
 import torch
 import torch.nn as nn
 
@@ -41,6 +43,8 @@ class HierarchicalPromptBank(nn.Module):
         self.node_created_task: dict[str, int] = {"root": 0}
         self.seen_desc_sum: torch.Tensor | None = None
         self.seen_desc_count: int = 0
+        self.relation_parent_mixtures: dict[int, list[tuple[str, float]]] = {}
+        self.relation_parent_mixture_version: int = 0
         self.register_buffer("_device_anchor", torch.empty(0), persistent=False)
 
     def _apply_leaf_dropout(self, leaf_tensor: torch.Tensor) -> torch.Tensor:
@@ -152,7 +156,132 @@ class HierarchicalPromptBank(nn.Module):
             self.node_created_task[lid] = int(tree.nodes[lid].created_at_task)
             created_nodes.append(lid)
 
+        self._update_parent_mixtures(tree)
         return created_nodes
+
+    @staticmethod
+    def _safe_np_cosine(a: np.ndarray | None, b: np.ndarray | None) -> float:
+        if a is None or b is None:
+            return 0.0
+        na = float(np.linalg.norm(a))
+        nb = float(np.linalg.norm(b))
+        if na <= 1e-12 or nb <= 1e-12:
+            return 0.0
+        return float(np.dot(a, b) / (na * nb))
+
+    def _compute_relation_parent_mixture(
+        self, rel_id: int, tree: DynamicSemanticTree
+    ) -> list[tuple[str, float]]:
+        if not self.config.use_cluster_prompts:
+            return []
+        lid = tree.relation_to_node[int(rel_id)]
+        hard_cid = tree.nodes[lid].parent_id
+        cand_cids = [cid for cid in tree.cluster_ids() if cid in self.cluster_prompts]
+        if not cand_cids:
+            return []
+        mode = str(getattr(self.config, "cluster_parent_mode", "hard"))
+        top_k = max(1, int(getattr(self.config, "cluster_parent_top_k", 1)))
+        if mode == "hard" or top_k <= 1:
+            return [(hard_cid, 1.0)] if (hard_cid is not None and hard_cid in self.cluster_prompts) else []
+
+        leaf_proto = tree.nodes[lid].prototype
+        sims = {cid: self._safe_np_cosine(leaf_proto, tree.nodes[cid].prototype) for cid in cand_cids}
+        selected: list[str] = []
+        if hard_cid is not None and hard_cid in cand_cids:
+            selected.append(hard_cid)
+        others = [cid for cid in cand_cids if cid != hard_cid]
+        others.sort(key=lambda c: (-sims[c], c))
+        k_cap = min(top_k, len(cand_cids))
+        selected.extend(others[: max(0, k_cap - len(selected))])
+
+        if mode == "top_k_uniform" or leaf_proto is None:
+            w = 1.0 / float(len(selected))
+            return [(cid, w) for cid in selected]
+
+        tau = max(1e-6, float(getattr(self.config, "cluster_parent_temperature", 0.2)))
+        logits = [sims[cid] / tau for cid in selected]
+        m = max(logits)
+        exps = [math.exp(v - m) for v in logits]
+        denom = max(sum(exps), 1e-12)
+        return [(cid, float(e / denom)) for cid, e in zip(selected, exps)]
+
+    def _update_parent_mixtures(self, tree: DynamicSemanticTree) -> None:
+        mode = str(getattr(self.config, "cluster_parent_mode", "hard"))
+        if mode == "hard" or not self.config.use_cluster_prompts:
+            return
+        freeze_old = bool(getattr(self.config, "freeze_old_parent_mixtures", True))
+        changed = False
+        for rel_id in tree.seen_relation_ids():
+            rid = int(rel_id)
+            if freeze_old and rid in self.relation_parent_mixtures:
+                continue
+            new_mix = self._compute_relation_parent_mixture(rid, tree)
+            if self.relation_parent_mixtures.get(rid) != new_mix:
+                self.relation_parent_mixtures[rid] = new_mix
+                changed = True
+        if changed:
+            self.relation_parent_mixture_version += 1
+
+    def get_relation_parent_mixture(
+        self, relation_id: int, tree: DynamicSemanticTree
+    ) -> list[tuple[str, float]]:
+        rid = int(relation_id)
+        mode = str(getattr(self.config, "cluster_parent_mode", "hard"))
+        if mode != "hard" and rid in self.relation_parent_mixtures:
+            return list(self.relation_parent_mixtures[rid])
+        if not self.config.use_cluster_prompts:
+            return []
+        cid = tree.nodes[tree.relation_to_node[rid]].parent_id
+        return [(cid, 1.0)] if (cid is not None and cid in self.cluster_prompts) else []
+
+    def get_cluster_prompt_for_relation(
+        self,
+        relation_id: int,
+        tree: DynamicSemanticTree,
+    ) -> torch.Tensor | None:
+        mix = self.get_relation_parent_mixture(relation_id, tree)
+        if not mix:
+            return None
+        if len(mix) == 1 and abs(mix[0][1] - 1.0) < 1e-12:
+            return self.cluster_prompts[mix[0][0]]
+        acc: torch.Tensor | None = None
+        for cid, weight in mix:
+            term = self.cluster_prompts[cid] if abs(weight - 1.0) < 1e-12 else (float(weight) * self.cluster_prompts[cid])
+            acc = term if acc is None else (acc + term)
+        return acc
+
+    def parent_mixture_stats(self, tree: DynamicSemanticTree) -> dict[str, Any]:
+        mode = str(getattr(self.config, "cluster_parent_mode", "hard"))
+        seen = tree.seen_relation_ids()
+        counts: list[int] = []
+        top1_weights: list[float] = []
+        entropies: list[float] = []
+        for rel_id in seen:
+            mix = self.get_relation_parent_mixture(int(rel_id), tree)
+            if not mix:
+                continue
+            counts.append(len(mix))
+            weights = [float(w) for _, w in mix]
+            top1_weights.append(max(weights))
+            entropies.append(-sum(w * math.log(max(w, 1e-12)) for w in weights))
+        meta_bytes = (
+            len(json.dumps(self.relation_parent_mixtures, sort_keys=True).encode("utf-8"))
+            if self.relation_parent_mixtures
+            else 0
+        )
+        return {
+            "mode": mode,
+            "top_k": int(getattr(self.config, "cluster_parent_top_k", 1)),
+            "temperature": float(getattr(self.config, "cluster_parent_temperature", 0.2)),
+            "freeze_old": bool(getattr(self.config, "freeze_old_parent_mixtures", True)),
+            "version": int(self.relation_parent_mixture_version),
+            "num_relations_with_mixture": len(self.relation_parent_mixtures),
+            "mean_active_parents": float(sum(counts) / len(counts)) if counts else 0.0,
+            "max_active_parents": int(max(counts)) if counts else 0,
+            "mean_top1_weight": float(sum(top1_weights) / len(top1_weights)) if top1_weights else 0.0,
+            "mean_entropy": float(sum(entropies) / len(entropies)) if entropies else 0.0,
+            "mixture_metadata_bytes": int(meta_bytes),
+        }
 
     def apply_freeze_policy(self, task_id: int) -> None:
         """Freeze old root, old clusters, and old leaves strictly by creation task."""
@@ -191,16 +320,17 @@ class HierarchicalPromptBank(nn.Module):
         *,
         cluster_weight_override: float | None = None,
     ) -> torch.Tensor:
-        """Compute P_r^effective = P_root + w_c * P_cluster(r) + Delta P_r for a single relation."""
+        """Compute P_r^effective = P_root + w_c * sum_k alpha_{r,k} P_cluster(k) + Delta P_r."""
         lid = tree.relation_to_node[int(relation_id)]
-        cid = tree.nodes[lid].parent_id
         prompt = self._apply_leaf_dropout(self.leaf_prompts[lid])
         c_weight = self._resolve_cluster_weight(cluster_weight_override)
-        if self.config.use_cluster_prompts and cid is not None and cid in self.cluster_prompts:
-            if c_weight == 1.0:
-                prompt = prompt + self.cluster_prompts[cid]
-            elif c_weight != 0.0:
-                prompt = prompt + c_weight * self.cluster_prompts[cid]
+        if self.config.use_cluster_prompts and c_weight != 0.0:
+            c_tensor = self.get_cluster_prompt_for_relation(int(relation_id), tree)
+            if c_tensor is not None:
+                if c_weight == 1.0:
+                    prompt = prompt + c_tensor
+                else:
+                    prompt = prompt + c_weight * c_tensor
         if self.config.use_root_prompt and self.root_prompt is not None:
             prompt = prompt + self.root_prompt
         return prompt
@@ -221,9 +351,9 @@ class HierarchicalPromptBank(nn.Module):
             c_list = []
             has_any_cluster = False
             for r in flat_ids:
-                cid = tree.nodes[tree.relation_to_node[r]].parent_id
-                if cid is not None and cid in self.cluster_prompts:
-                    c_list.append(self.cluster_prompts[cid])
+                c_tensor = self.get_cluster_prompt_for_relation(r, tree)
+                if c_tensor is not None:
+                    c_list.append(c_tensor)
                     has_any_cluster = True
                 else:
                     c_list.append(torch.zeros(self.prompt_length, self.hidden_size, device=composed.device, dtype=composed.dtype))
@@ -284,6 +414,11 @@ class HierarchicalPromptBank(nn.Module):
             "leaf_keys": sorted(self.leaf_prompts.keys()),
             "seen_desc_sum": self.seen_desc_sum.tolist() if self.seen_desc_sum is not None else None,
             "seen_desc_count": int(self.seen_desc_count),
+            "relation_parent_mixtures": {
+                str(rid): [[cid, float(w)] for cid, w in mix]
+                for rid, mix in self.relation_parent_mixtures.items()
+            },
+            "relation_parent_mixture_version": int(self.relation_parent_mixture_version),
         }
 
     def restore_from_tree_and_state(
@@ -294,6 +429,12 @@ class HierarchicalPromptBank(nn.Module):
         desc_sum = extra.get("seen_desc_sum")
         self.seen_desc_sum = torch.tensor(desc_sum, dtype=torch.float32) if desc_sum is not None else None
         self.seen_desc_count = int(extra.get("seen_desc_count", 0))
+        raw_mix = extra.get("relation_parent_mixtures", {}) or {}
+        self.relation_parent_mixtures = {
+            int(rid): [(str(cid), float(w)) for cid, w in mix]
+            for rid, mix in raw_mix.items()
+        }
+        self.relation_parent_mixture_version = int(extra.get("relation_parent_mixture_version", 0))
         dev = self._device_anchor.device
         for cid in extra.get("cluster_keys", tree.cluster_ids()):
             if cid not in self.cluster_prompts:

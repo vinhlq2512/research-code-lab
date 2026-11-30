@@ -140,6 +140,10 @@ def load_dynatree_checkpoint(
         "prompt": {
             "semantic_init_eta": 0.01,
             "cluster_prompt_weight": 1.0,
+            "cluster_parent_mode": "hard",
+            "cluster_parent_top_k": 1,
+            "cluster_parent_temperature": 0.2,
+            "freeze_old_parent_mixtures": True,
             "leaf_prompt_dropout": 0.0,
         },
         "loss": {

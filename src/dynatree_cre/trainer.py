@@ -670,6 +670,7 @@ class DynaTreeContinualTrainer:
                 "mean_post_norm": float(np.mean(post_norms)) if post_norms else 0.0,
                 "mean_init_to_post_cosine": float(np.mean(init_post_cos)) if init_post_cos else None,
             },
+            "parent_mixture_stats": self.model.prompt_bank.parent_mixture_stats(self.model.tree),
             "trainable_param_count": trainable_param_count,
             "train_target_in_topk_rate": (
                 float(target_in_topk_hits / total_samples_seen) if total_samples_seen > 0 else 0.0

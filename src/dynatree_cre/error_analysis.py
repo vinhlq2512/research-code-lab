@@ -287,7 +287,7 @@ def prompt_statistics(model: Any, train_stats: dict[str, Any]) -> dict[str, Any]
     for rel, lid in model.tree.relation_to_node.items():
         leaf = bank.leaf_prompts[lid]
         cid = model.tree.nodes[lid].parent_id
-        cluster = bank.cluster_prompts[cid] if (use_clusters and cid is not None and cid in bank.cluster_prompts) else None
+        cluster = bank.get_cluster_prompt_for_relation(rel, model.tree) if use_clusters else None
         effective = bank.get_effective_prompt(rel, model.tree)
         weighted_c_norm = float(c_weight * cluster.norm().item()) if cluster is not None else 0.0
         leaves[rel] = {
@@ -331,6 +331,7 @@ def prompt_statistics(model: Any, train_stats: dict[str, Any]) -> dict[str, Any]
             "serialized_method_state_with_metadata_bytes": buffer.tell(),
         },
         "cluster_norms": cluster_norms,
+        "parent_mixture_summary": bank.parent_mixture_stats(model.tree),
         "per_relation": leaves,
         "gradient_norms": train_stats.get("prompt_gradient_norms"),
         "postfit_current_support_accuracy": train_stats.get("postfit_current_support_accuracy"),

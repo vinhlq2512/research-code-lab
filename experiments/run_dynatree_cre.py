@@ -94,6 +94,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--leaf-prompt-dropout", type=float, default=None)
     parser.add_argument("--init-strategy", type=str, default=None)
     parser.add_argument("--semantic-init-eta", type=float, default=None)
+    parser.add_argument("--cluster-parent-mode", type=str, default=None)
+    parser.add_argument("--cluster-parent-top-k", type=int, default=None)
+    parser.add_argument("--cluster-parent-temperature", type=float, default=None)
+    parser.add_argument("--freeze-old-parent-mixtures", dest="freeze_old_parent_mixtures", action="store_true")
+    parser.add_argument("--no-freeze-old-parent-mixtures", dest="freeze_old_parent_mixtures", action="store_false")
+    parser.set_defaults(freeze_old_parent_mixtures=None)
     parser.add_argument("--backbone-revision", help="Pin the Hugging Face model and tokenizer revision")
     parser.add_argument("--m9-trace", action="store_true", help="Collect pre-clip prompt gradients and support accuracy")
     parser.add_argument("--m9-support-holdout", type=int, choices=range(5), help="Use one of five original support positions for development")
@@ -197,6 +203,14 @@ def main() -> None:
         config.prompt.init_strategy = args.init_strategy
     if args.semantic_init_eta is not None:
         config.prompt.semantic_init_eta = float(args.semantic_init_eta)
+    if args.cluster_parent_mode is not None:
+        config.prompt.cluster_parent_mode = args.cluster_parent_mode
+    if args.cluster_parent_top_k is not None:
+        config.prompt.cluster_parent_top_k = int(args.cluster_parent_top_k)
+    if args.cluster_parent_temperature is not None:
+        config.prompt.cluster_parent_temperature = float(args.cluster_parent_temperature)
+    if args.freeze_old_parent_mixtures is not None:
+        config.prompt.freeze_old_parent_mixtures = bool(args.freeze_old_parent_mixtures)
     config.validate()
 
     out_dir = Path(config.experiment.output_dir)
