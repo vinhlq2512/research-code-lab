@@ -63,6 +63,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--top-k", type=int, default=None)
     parser.add_argument("--rerank-fusion-mode", type=str, default=None)
     parser.add_argument("--rerank-fusion-lambda", type=float, default=None)
+    parser.add_argument("--rerank-score-norm", type=str, default=None)
     parser.add_argument("--use-relation-description", action="store_true")
     parser.add_argument("--description-weight", type=float, default=None)
     parser.add_argument("--analytic-projection-mode", type=str, default=None)
@@ -143,6 +144,8 @@ def main() -> None:
         config.routing.rerank_fusion_mode = args.rerank_fusion_mode
     if args.rerank_fusion_lambda is not None:
         config.routing.rerank_fusion_lambda = float(args.rerank_fusion_lambda)
+    if args.rerank_score_norm is not None:
+        config.routing.rerank_score_norm = args.rerank_score_norm
     if args.use_relation_description:
         config.prototype.use_relation_description = True
     if args.description_weight is not None:
