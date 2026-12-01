@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -30,7 +31,10 @@ def get_git_info() -> dict[str, Any]:
         branch = subprocess.check_output(
             ["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=REPO_ROOT, text=True
         ).strip()
-        return {"commit": commit, "branch": branch}
+        info = {"commit": commit, "branch": branch}
+        if patch := os.environ.get("CRE_M9_PATCH_SHA"):
+            info["source_patch_sha256"] = patch
+        return info
     except Exception as exc:
         return {"error": str(exc)}
 
@@ -59,6 +63,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--top-k", type=int, default=None)
     parser.add_argument("--rerank-fusion-mode", type=str, default=None)
     parser.add_argument("--rerank-fusion-lambda", type=float, default=None)
+    parser.add_argument("--rerank-score-norm", type=str, default=None)
     parser.add_argument("--use-relation-description", action="store_true")
     parser.add_argument("--description-weight", type=float, default=None)
     parser.add_argument("--analytic-projection-mode", type=str, default=None)
@@ -81,6 +86,24 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--probe-num-folds", type=int, default=None)
     parser.add_argument("--rejected-fallback-policy", type=str, default=None)
     parser.add_argument("--random-create-prob", type=float, default=None)
+    parser.add_argument("--candidate-margin-weight", type=float, default=None)
+    parser.add_argument("--candidate-margin", type=float, default=None)
+    parser.add_argument("--candidate-margin-strategy", type=str, default=None)
+    parser.add_argument("--leaf-l2-lambda", type=float, default=None)
+    parser.add_argument("--leaf-decorr-lambda", type=float, default=None)
+    parser.add_argument("--leaf-decorr-target", type=str, default=None)
+    parser.add_argument("--leaf-prompt-dropout", type=float, default=None)
+    parser.add_argument("--init-strategy", type=str, default=None)
+    parser.add_argument("--semantic-init-eta", type=float, default=None)
+    parser.add_argument("--cluster-parent-mode", type=str, default=None)
+    parser.add_argument("--cluster-parent-top-k", type=int, default=None)
+    parser.add_argument("--cluster-parent-temperature", type=float, default=None)
+    parser.add_argument("--freeze-old-parent-mixtures", dest="freeze_old_parent_mixtures", action="store_true")
+    parser.add_argument("--no-freeze-old-parent-mixtures", dest="freeze_old_parent_mixtures", action="store_false")
+    parser.set_defaults(freeze_old_parent_mixtures=None)
+    parser.add_argument("--backbone-revision", help="Pin the Hugging Face model and tokenizer revision")
+    parser.add_argument("--m9-trace", action="store_true", help="Collect pre-clip prompt gradients and support accuracy")
+    parser.add_argument("--m9-support-holdout", type=int, choices=range(5), help="Use one of five original support positions for development")
     parser.add_argument("--resume-from", type=str, default=None, help="Checkpoint state.pt to resume from")
     parser.add_argument("--allow-hub-download", action="store_true", help="Allow HF hub download if not cached")
     return parser.parse_args()
@@ -121,6 +144,8 @@ def main() -> None:
         config.routing.rerank_fusion_mode = args.rerank_fusion_mode
     if args.rerank_fusion_lambda is not None:
         config.routing.rerank_fusion_lambda = float(args.rerank_fusion_lambda)
+    if args.rerank_score_norm is not None:
+        config.routing.rerank_score_norm = args.rerank_score_norm
     if args.use_relation_description:
         config.prototype.use_relation_description = True
     if args.description_weight is not None:
@@ -163,6 +188,32 @@ def main() -> None:
         config.transfer.rejected_fallback_policy = args.rejected_fallback_policy
     if args.random_create_prob is not None:
         config.transfer.random_create_prob = float(args.random_create_prob)
+    if args.candidate_margin_weight is not None:
+        config.loss.candidate_margin_weight = float(args.candidate_margin_weight)
+    if args.candidate_margin is not None:
+        config.loss.candidate_margin = float(args.candidate_margin)
+    if args.candidate_margin_strategy is not None:
+        config.loss.candidate_margin_strategy = args.candidate_margin_strategy
+    if args.leaf_l2_lambda is not None:
+        config.loss.leaf_l2_lambda = float(args.leaf_l2_lambda)
+    if args.leaf_decorr_lambda is not None:
+        config.loss.leaf_decorr_lambda = float(args.leaf_decorr_lambda)
+    if args.leaf_decorr_target is not None:
+        config.loss.leaf_decorr_target = args.leaf_decorr_target
+    if args.leaf_prompt_dropout is not None:
+        config.prompt.leaf_prompt_dropout = float(args.leaf_prompt_dropout)
+    if args.init_strategy is not None:
+        config.prompt.init_strategy = args.init_strategy
+    if args.semantic_init_eta is not None:
+        config.prompt.semantic_init_eta = float(args.semantic_init_eta)
+    if args.cluster_parent_mode is not None:
+        config.prompt.cluster_parent_mode = args.cluster_parent_mode
+    if args.cluster_parent_top_k is not None:
+        config.prompt.cluster_parent_top_k = int(args.cluster_parent_top_k)
+    if args.cluster_parent_temperature is not None:
+        config.prompt.cluster_parent_temperature = float(args.cluster_parent_temperature)
+    if args.freeze_old_parent_mixtures is not None:
+        config.prompt.freeze_old_parent_mixtures = bool(args.freeze_old_parent_mixtures)
     config.validate()
 
     out_dir = Path(config.experiment.output_dir)
@@ -186,7 +237,36 @@ def main() -> None:
         max_test_samples_per_task=args.max_test_samples_per_task,
     )
 
-    model = DynaTreeCREModel(config, local_files_only=not args.allow_hub_download)
+    git_info = get_git_info()
+    if args.backbone_revision:
+        git_info["backbone_revision"] = args.backbone_revision
+    if args.m9_support_holdout is not None:
+        if not args.m9_trace:
+            raise ValueError("--m9-support-holdout requires --m9-trace.")
+        from src.dynatree_cre.error_analysis import build_support_holdout_stream
+
+        stream = build_support_holdout_stream(stream, args.m9_support_holdout)
+        git_info["support_holdout_index"] = args.m9_support_holdout
+
+    if args.m9_trace:
+        from src.dynatree_cre.error_analysis import audit_split_overlap
+        from src.dynatree_cre.trainer import set_deterministic_seed
+
+        overlap = audit_split_overlap(stream)
+        if overlap["unique_marked_inputs"]:
+            raise ValueError(f"M9 train/evaluation split overlap: {overlap}")
+        if config.prototype.encoder != "synthetic_tiny" and not args.backbone_revision:
+            raise ValueError("M9 traces require --backbone-revision.")
+        if args.resume_from is not None:
+            from src.dynatree_cre.error_analysis import verify_m9_resume
+
+            path = REPO_ROOT / args.resume_from
+            verify_m9_resume(path, config, stream, git_info)
+        set_deterministic_seed(config.experiment.seed)
+
+    model = DynaTreeCREModel(
+        config, local_files_only=not args.allow_hub_download, backbone_revision=args.backbone_revision
+    )
     run_id = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     trainer = DynaTreeContinualTrainer(
         model=model,
@@ -194,7 +274,8 @@ def main() -> None:
         stream=stream,
         output_dir=out_dir,
         run_id=run_id,
-        git_info=get_git_info(),
+        git_info=git_info,
+        collect_prompt_gradients=args.m9_trace,
     )
 
     resume_path = None

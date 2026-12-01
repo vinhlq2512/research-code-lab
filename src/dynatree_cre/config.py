@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -21,7 +22,8 @@ class PrototypeConfig:
     freeze_encoder: bool = True
     representation_strategy: str = "entity_pair"  # entity_pair | cls | mean_pool
     normalization: str = "l2"
-    aggregation: str = "mean"
+    aggregation: str = "mean"  # mean | after_mean | weighted_support
+    support_weight_tau: float = 4.0
     similarity_space: str = "t1_centered_cosine"  # t1_centered_cosine | incremental_centered_cosine | raw_cosine
     retrieval_similarity_space: str | None = None  # None -> defaults to similarity_space; or raw_cosine | t1_centered_cosine | incremental_centered_cosine
     use_relation_description: bool = False
@@ -62,9 +64,16 @@ class TreeConfig:
 class PromptConfig:
     length: int = 8  # Matches P0-P4 token budget (L=10 configurable)
     composition: str = "residual_addition"
-    init_strategy: str = "normal"  # normal | embedding_stats | zero_leaf
+    init_strategy: str = "normal"  # normal | embedding_stats | zero_leaf | semantic_desc | random_norm_matched
+    semantic_init_eta: float = 0.01
     use_root_prompt: bool = True
     use_cluster_prompts: bool = True
+    cluster_prompt_weight: float = 1.0
+    cluster_parent_mode: str = "hard"  # hard | top_k_uniform | top_k_semantic
+    cluster_parent_top_k: int = 1
+    cluster_parent_temperature: float = 0.2
+    freeze_old_parent_mixtures: bool = True
+    leaf_prompt_dropout: float = 0.0
     freeze_old_root: bool = True
     freeze_old_clusters: bool = True
     freeze_old_leaves: bool = True
@@ -97,6 +106,9 @@ class ClassifierConfig:
     init_from_prompted_prototype: bool = True
     freeze_old_weights: bool = True
     also_evaluate_ncm: bool = True
+    ncm_aggregation: str = "inherit"  # inherit | mean | after_mean | weighted_support
+    ncm_shrinkage_alpha: float = 0.0
+    ncm_shrinkage_target: str = "cluster"  # cluster | learned_weight
 
 
 @dataclass
@@ -114,6 +126,13 @@ class LossConfig:
     routing_distillation: bool = False
     structure_preservation: bool = False
     parameter_regularization: bool = False
+    candidate_margin_weight: float = 0.0
+    candidate_margin: float = 0.10
+    candidate_margin_strategy: str = "hardest_1"  # hardest_1 | top_2 | same_cluster | old | mixed | focal
+    candidate_margin_focal_gamma: float = 2.0
+    leaf_l2_lambda: float = 0.0
+    leaf_decorr_lambda: float = 0.0
+    leaf_decorr_target: str = "parent"  # cluster | root | parent
 
 
 @dataclass
@@ -201,6 +220,16 @@ class DynaTreeConfig:
             raise ValueError("DynaTree-CRE requires prototype.freeze_encoder=True.")
         if self.prototype.representation_strategy not in ("entity_pair", "cls", "mean_pool"):
             raise ValueError(f"Unsupported representation_strategy: {self.prototype.representation_strategy}")
+        if self.prototype.aggregation not in ("mean", "after_mean", "weighted_support"):
+            raise ValueError(f"Unsupported prototype.aggregation: {self.prototype.aggregation}")
+        if not (math.isfinite(float(self.prototype.support_weight_tau)) and float(self.prototype.support_weight_tau) >= 0.0):
+            raise ValueError("prototype.support_weight_tau must be finite and >= 0.0.")
+        if self.classifier.ncm_aggregation not in ("inherit", "mean", "after_mean", "weighted_support"):
+            raise ValueError(f"Unsupported classifier.ncm_aggregation: {self.classifier.ncm_aggregation}")
+        if not (math.isfinite(float(self.classifier.ncm_shrinkage_alpha)) and 0.0 <= float(self.classifier.ncm_shrinkage_alpha) < 1.0):
+            raise ValueError("classifier.ncm_shrinkage_alpha must be finite and in [0.0, 1.0).")
+        if self.classifier.ncm_shrinkage_target not in ("cluster", "learned_weight"):
+            raise ValueError(f"Unsupported classifier.ncm_shrinkage_target: {self.classifier.ncm_shrinkage_target}")
         if self.prototype.similarity_space not in (
             "t1_centered_cosine",
             "incremental_centered_cosine",
@@ -235,6 +264,55 @@ class DynaTreeConfig:
             raise ValueError("Split/merge/reparenting are out of MVP scope (M7 only).")
         if self.tree.cluster_weighting not in ("equal_relation", "sample_count"):
             raise ValueError(f"Unsupported cluster_weighting: {self.tree.cluster_weighting}")
+
+        if self.prompt.init_strategy not in (
+            "normal",
+            "embedding_stats",
+            "zero_leaf",
+            "semantic_desc",
+            "random_norm_matched",
+        ):
+            raise ValueError(f"Unsupported prompt.init_strategy: {self.prompt.init_strategy}")
+        if not (math.isfinite(float(self.prompt.semantic_init_eta)) and float(self.prompt.semantic_init_eta) > 0.0):
+            raise ValueError("prompt.semantic_init_eta must be finite and > 0.0.")
+        if not (math.isfinite(float(self.prompt.cluster_prompt_weight)) and float(self.prompt.cluster_prompt_weight) >= 0.0):
+            raise ValueError("prompt.cluster_prompt_weight must be finite and >= 0.0.")
+        if self.prompt.cluster_parent_mode not in ("hard", "top_k_uniform", "top_k_semantic"):
+            raise ValueError(f"Unsupported prompt.cluster_parent_mode: {self.prompt.cluster_parent_mode}")
+        if int(self.prompt.cluster_parent_top_k) < 1:
+            raise ValueError("prompt.cluster_parent_top_k must be >= 1.")
+        if not (
+            math.isfinite(float(self.prompt.cluster_parent_temperature))
+            and float(self.prompt.cluster_parent_temperature) > 0.0
+        ):
+            raise ValueError("prompt.cluster_parent_temperature must be finite and > 0.0.")
+        if not (math.isfinite(float(self.prompt.leaf_prompt_dropout)) and 0.0 <= float(self.prompt.leaf_prompt_dropout) < 1.0):
+            raise ValueError("prompt.leaf_prompt_dropout must be finite and in [0.0, 1.0).")
+
+        if not (math.isfinite(float(self.loss.candidate_margin_weight)) and float(self.loss.candidate_margin_weight) >= 0.0):
+            raise ValueError("loss.candidate_margin_weight must be finite and >= 0.0.")
+        if not (math.isfinite(float(self.loss.candidate_margin)) and float(self.loss.candidate_margin) >= 0.0):
+            raise ValueError("loss.candidate_margin must be finite and >= 0.0.")
+        if self.loss.candidate_margin_strategy not in (
+            "hardest_1",
+            "top_2",
+            "same_cluster",
+            "old",
+            "mixed",
+            "focal",
+        ):
+            raise ValueError(f"Unsupported loss.candidate_margin_strategy: {self.loss.candidate_margin_strategy}")
+        if not (
+            math.isfinite(float(self.loss.candidate_margin_focal_gamma))
+            and float(self.loss.candidate_margin_focal_gamma) >= 0.0
+        ):
+            raise ValueError("loss.candidate_margin_focal_gamma must be finite and >= 0.0.")
+        if not (math.isfinite(float(self.loss.leaf_l2_lambda)) and float(self.loss.leaf_l2_lambda) >= 0.0):
+            raise ValueError("loss.leaf_l2_lambda must be finite and >= 0.0.")
+        if not (math.isfinite(float(self.loss.leaf_decorr_lambda)) and float(self.loss.leaf_decorr_lambda) >= 0.0):
+            raise ValueError("loss.leaf_decorr_lambda must be finite and >= 0.0.")
+        if self.loss.leaf_decorr_target not in ("cluster", "root", "parent"):
+            raise ValueError(f"Unsupported loss.leaf_decorr_target: {self.loss.leaf_decorr_target}")
 
         if self.memory.exemplar_budget != 0:
             raise ValueError("Strict rehearsal-free MVP requires memory.exemplar_budget == 0.")

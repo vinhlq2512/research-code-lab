@@ -45,6 +45,12 @@ class SyntheticMarkerTokenizer:
         offset = int.from_bytes(digest[:4], "little") % (self._base_vocab_limit - 8)
         return 8 + offset
 
+    def encode(self, text: str, add_special_tokens: bool = True) -> list[int]:
+        ids = [self._token_to_id(tok) for tok in text.split()]
+        if add_special_tokens:
+            return [self.cls_token_id] + ids + [self.sep_token_id]
+        return ids
+
     def __call__(
         self,
         texts: Sequence[str],
@@ -78,6 +84,7 @@ class StableQueryEncoder(nn.Module):
         representation_strategy: str = "entity_pair",
         device: str | torch.device = "cpu",
         local_files_only: bool = True,
+        revision: str | None = None,
     ) -> None:
         super().__init__()
         self.backbone_name = backbone_name
@@ -96,9 +103,9 @@ class StableQueryEncoder(nn.Module):
             )
             self.encoder: nn.Module = BertModel(cfg)
         else:
-            self.tokenizer = AutoTokenizer.from_pretrained(backbone_name, local_files_only=local_files_only)
+            self.tokenizer = AutoTokenizer.from_pretrained(backbone_name, local_files_only=local_files_only, revision=revision)
             self.tokenizer.add_special_tokens({"additional_special_tokens": SPECIAL_MARKERS})
-            self.encoder = AutoModel.from_pretrained(backbone_name, local_files_only=local_files_only)
+            self.encoder = AutoModel.from_pretrained(backbone_name, local_files_only=local_files_only, revision=revision)
             # Resize and initialize marker embeddings deterministically BEFORE freezing
             old_vocab = self.encoder.get_input_embeddings().weight.size(0)
             self.encoder.resize_token_embeddings(len(self.tokenizer))

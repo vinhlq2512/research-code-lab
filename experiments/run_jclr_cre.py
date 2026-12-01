@@ -1,0 +1,127 @@
+"""CLI entrypoint for JCLR-CRE Track B 10-task experiments."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+import torch
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from src.dynatree_cre.jclr.data_track_b import GuardedTrackBStream, load_track_b_stream  # noqa: E402
+from src.dynatree_cre.jclr.model import JCLRConfig  # noqa: E402
+from src.dynatree_cre.jclr.trainer import JCLRTrainer  # noqa: E402
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Run JCLR-CRE Track B continual experiments.")
+    parser.add_argument("--config", type=str, required=True, help="Path to JCLR YAML config.")
+    parser.add_argument("--output-dir", type=str, default=None, help="Output directory.")
+    parser.add_argument("--device", type=str, default=None, help="Override device (cpu, cuda).")
+    parser.add_argument("--seed", type=int, default=None, help="Override random seed.")
+    parser.add_argument("--train-shot", type=str, default=None, help="Override train shot ('full' or int).")
+    parser.add_argument("--replay-mode", type=str, default=None, help="Override replay_mode (C0-C6).")
+    parser.add_argument("--gamma", type=float, default=None, help="Override JS loss weight gamma.")
+    parser.add_argument("--max-tasks", type=int, default=None, help="Optional cap on tasks (e.g. 2 or 3 for smoke).")
+    parser.add_argument("--backbone-revision", type=str, default=None, help="Pinned HF model revision.")
+    parser.add_argument("--allow-hub-download", action="store_true", help="Allow HF Hub download if uncached.")
+    parser.add_argument("--resume-from", type=str, default=None, help="Task-boundary checkpoint state.pt.")
+    return parser.parse_args()
+
+
+def _truncate_stream(stream: GuardedTrackBStream, max_tasks: int) -> GuardedTrackBStream:
+    cap = min(int(max_tasks), stream.num_tasks)
+    return GuardedTrackBStream(
+        dataset_name=stream.dataset_name,
+        task_relations=stream.task_relations[:cap],
+        class_names=stream.class_names,
+        train_by_task={t: stream._train[t] for t in range(cap)},
+        val_by_task={t: stream._val[t] for t in range(cap)},
+        test_by_task={t: stream._test[t] for t in range(cap)},
+        dataset_fingerprint=stream.dataset_fingerprint,
+        task_order_fingerprint=stream.task_order_fingerprint,
+        metadata=stream.metadata,
+    )
+
+
+def main() -> None:
+    args = parse_args()
+    cfg_path = Path(args.config)
+    if not cfg_path.is_absolute():
+        cfg_path = REPO_ROOT / cfg_path
+    cfg = JCLRConfig.from_yaml(cfg_path)
+
+    if args.device is not None:
+        cfg.device = args.device
+    if args.seed is not None:
+        cfg.seed = int(args.seed)
+    if args.train_shot is not None:
+        s = args.train_shot.strip().lower()
+        cfg.train_shot = "full" if s == "full" else int(s)
+    if args.replay_mode is not None:
+        cfg.replay_mode = args.replay_mode
+    if args.gamma is not None:
+        cfg.gamma = float(args.gamma)
+    if args.backbone_revision is not None:
+        cfg.backbone_revision = args.backbone_revision
+    if args.allow_hub_download:
+        cfg.local_files_only = False
+    cfg.validate()
+
+    if cfg.device == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("CUDA requested for JCLR-CRE run, but torch.cuda.is_available() is False.")
+
+    data_file = Path(cfg.data_file)
+    if not data_file.is_absolute():
+        data_file = REPO_ROOT / data_file
+    rel_file = Path(cfg.relation_file)
+    if not rel_file.is_absolute():
+        rel_file = REPO_ROOT / rel_file
+
+    stream = load_track_b_stream(
+        dataset=cfg.dataset,
+        data_file=data_file,
+        relation_file=rel_file,
+        num_tasks=cfg.num_tasks,
+        train_shot=cfg.train_shot,
+        seed=cfg.seed,
+        subset_seed=cfg.subset_seed,
+    )
+    if args.max_tasks is not None:
+        stream = _truncate_stream(stream, int(args.max_tasks))
+
+    out_dir = Path(args.output_dir) if args.output_dir else (REPO_ROOT / "runs" / "jclr" / cfg.variant)
+    if not out_dir.is_absolute():
+        out_dir = REPO_ROOT / out_dir
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cfg.save_yaml(out_dir / "resolved_config.yaml")
+
+    if torch.cuda.is_available() and cfg.device == "cuda":
+        torch.cuda.reset_peak_memory_stats()
+    t0 = time.perf_counter()
+    trainer = JCLRTrainer(cfg, stream, output_dir=out_dir)
+    res = trainer.run(resume_from=args.resume_from)
+    wall_s = time.perf_counter() - t0
+
+    env_info = {
+        "wall_time_sec": wall_s,
+        "device": cfg.device,
+        "torch_version": torch.__version__,
+        "cuda_available": torch.cuda.is_available(),
+        "peak_allocated_bytes": int(torch.cuda.max_memory_allocated()) if (torch.cuda.is_available() and cfg.device == "cuda") else 0,
+        "peak_reserved_bytes": int(torch.cuda.max_memory_reserved()) if (torch.cuda.is_available() and cfg.device == "cuda") else 0,
+        "dataset_fingerprint": stream.dataset_fingerprint,
+        "task_order_fingerprint": stream.task_order_fingerprint,
+    }
+    (out_dir / "resource_env.json").write_text(json.dumps(env_info, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({"variant": cfg.variant, "final_macro": res["metrics_summary"]["final_macro"], "aia": res["metrics_summary"]["aia"], "wall_time_sec": round(wall_s, 2)}))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,83 @@
+"""TDD tests U17 (buffer release), U18 (checkpoint/resume), and I01 (3-task CPU pipeline)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+import torch
+
+from src.dynatree_cre.jclr.data_track_b import build_synthetic_track_b_stream
+from src.dynatree_cre.jclr.trainer import JCLRConfig, JCLRTrainer
+
+
+def test_i01_u17_u18_tiny_3task_pipeline_resume_and_controls(tmp_path: Path) -> None:
+    stream = build_synthetic_track_b_stream(num_tasks=3, rels_per_task=2, train_per_rel=6, val_per_rel=2, test_per_rel=3)
+
+    # Verify C0, C1, C2, C3, C4, C5, C6 all run cleanly end-to-end on tiny 3-task CPU fixture
+    results = {}
+    for variant, replay_mode, gamma in (
+        ("C0", "none", 0.0),
+        ("C1", "independent_marginal", 0.0),
+        ("C2", "independent_marginal", 0.1),
+        ("C3", "paired_conditional", 0.0),
+        ("C4", "paired_conditional", 0.1),
+        ("C5", "shuffled_within_class", 0.1),
+        ("C6", "shuffled_within_class", 0.0),
+    ):
+        cfg = JCLRConfig(
+            variant=variant,
+            backbone="synthetic_tiny",
+            pq=8,
+            pz=8,
+            prompt_length=4,
+            max_seq_len=32,
+            replay_mode=replay_mode,
+            gamma=gamma,
+            epochs_prompt=2,
+            epochs_align=3,
+            batch_size=4,
+            eval_batch_size=8,
+            samples_per_old_class=6,
+            seed=2021,
+            device="cpu",
+        )
+        out_dir = tmp_path / variant
+        trainer = JCLRTrainer(cfg, stream, output_dir=out_dir)
+        res = trainer.run()
+        results[variant] = res
+        assert len(res["metrics_summary"]["accuracy_matrix"]) == 3
+        assert res["metrics_summary"]["accuracy_matrix"][0][2] is None
+        assert res["transient_buffers_cleared"] is True
+        assert trainer.last_extracted_pairs is None  # U17 buffer cleanup
+
+        # Verify byte accounting reported cleanly
+        assert "memory_bytes" in res
+        assert "allocated_bytes" in res["memory_bytes"]
+
+    # U18: Checkpoint resume at after_T1 matches uninterrupted C4 exactly
+    ckpt_t1 = tmp_path / "C4" / "checkpoints" / "after_T1" / "state.pt"
+    assert ckpt_t1.is_file() and ckpt_t1.with_suffix(".sha256").is_file()
+
+    cfg_c4 = JCLRConfig(
+        variant="C4",
+        backbone="synthetic_tiny",
+        pq=8,
+        pz=8,
+        prompt_length=4,
+        max_seq_len=32,
+        replay_mode="paired_conditional",
+        gamma=0.1,
+        epochs_prompt=2,
+        epochs_align=3,
+        batch_size=4,
+        eval_batch_size=8,
+        samples_per_old_class=6,
+        seed=2021,
+        device="cpu",
+    )
+    trainer_res = JCLRTrainer(cfg_c4, stream, output_dir=tmp_path / "C4_resumed")
+    res_cont = trainer_res.run(resume_from=ckpt_t1)
+    assert res_cont["metrics_summary"]["final_macro"] == pytest.approx(results["C4"]["metrics_summary"]["final_macro"])
+    assert res_cont["metrics_summary"]["aia"] == pytest.approx(results["C4"]["metrics_summary"]["aia"])
+    assert trainer_res.bank.seen_class_ids() == [0, 1, 2, 3, 4, 5]

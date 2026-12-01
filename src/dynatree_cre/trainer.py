@@ -22,6 +22,8 @@ from src.dynatree_cre.checkpoint import (
 )
 from src.dynatree_cre.config import DynaTreeConfig
 from src.dynatree_cre.diagnostic import compute_m7_routing_decomposition
+from src.dynatree_cre.losses import compute_candidate_margin_loss, compute_residual_regularization_loss
+from src.dynatree_cre.prototype_bank import aggregate_support_prototype
 from src.dynatree_cre.query_adapter import supervised_contrastive_loss
 from src.dynatree_cre.transfer.assignment_policy import build_assignment_policy
 from src.dynatree_cre.metrics import (
@@ -56,6 +58,8 @@ class DynaTreeContinualTrainer:
         output_dir: str | Path | None = None,
         run_id: str = "run_001",
         git_info: dict[str, Any] | None = None,
+        *,
+        collect_prompt_gradients: bool = False,
     ) -> None:
         self.model = model
         self.config = config
@@ -63,6 +67,7 @@ class DynaTreeContinualTrainer:
         self.output_dir = Path(output_dir or config.experiment.output_dir)
         self.run_id = run_id
         self.git_info = git_info or {}
+        self.collect_prompt_gradients = collect_prompt_gradients
 
         num_tasks = len(stream.tasks)
         self.cosine_matrix = PerformanceMatrix(
@@ -128,6 +133,21 @@ class DynaTreeContinualTrainer:
             batch["input_ids"], batch["attention_mask"], batch["e1_indices"], batch["e2_indices"]
         )
         return {int(r): q_desc[i : i + 1].cpu() for i, r in enumerate(rel_ids.tolist())}
+
+    @torch.no_grad()
+    def _extract_seen_relation_token_embeddings(self, task: ProtocolV1Task) -> dict[int, torch.Tensor]:
+        """Extract frozen BERT input token embeddings [K, d] strictly for seen current-task names."""
+        tokenizer = self.model.query_encoder.tokenizer
+        word_emb = self.model.query_encoder.encoder.get_input_embeddings().weight.detach().cpu()
+        unk_id = int(getattr(tokenizer, "unk_token_id", None) or 0)
+        by_rel: dict[int, torch.Tensor] = {}
+        for rel_id, rel_name in zip(task.relations, task.relation_names):
+            clean = str(rel_name).replace("_", " ").replace(":", " ").strip()
+            tok_ids = tokenizer.encode(clean, add_special_tokens=False) if clean else []
+            if not tok_ids:
+                tok_ids = [unk_id]
+            by_rel[int(rel_id)] = word_emb[torch.tensor(tok_ids, dtype=torch.long)]
+        return by_rel
 
     @torch.no_grad()
     def _phase_b_build_prototypes(self, task: ProtocolV1Task) -> dict[int, Any]:
@@ -306,8 +326,16 @@ class DynaTreeContinualTrainer:
         if self.model.is_prototype_only:
             return
         word_emb = self.model.query_encoder.encoder.get_input_embeddings().weight
+        rel_tok_embs = (
+            self._extract_seen_relation_token_embeddings(task)
+            if self.config.prompt.init_strategy == "semantic_desc"
+            else None
+        )
         self.model.prompt_bank.synchronize_with_tree(
-            self.model.tree, task_id=task.task_id, word_embedding_weight=word_emb
+            self.model.tree,
+            task_id=task.task_id,
+            word_embedding_weight=word_emb,
+            relation_token_embeddings=rel_tok_embs,
         )
         self.model.prompt_bank.apply_freeze_policy(task_id=task.task_id)
 
@@ -315,14 +343,37 @@ class DynaTreeContinualTrainer:
         if self.config.classifier.init_from_prompted_prototype:
             rel_feats = self._compute_prompted_class_means(task, use_effective_leaf_prompt=True)
             ordered = sorted(task.relations)
-            init_vecs = torch.stack(
-                [F.normalize(rel_feats[r].mean(dim=0), p=2, dim=-1, eps=1e-12) for r in ordered],
-                dim=0,
+            eff_ncm_agg = (
+                self.config.prototype.aggregation
+                if self.config.classifier.ncm_aggregation == "inherit"
+                else self.config.classifier.ncm_aggregation
             )
+            if eff_ncm_agg == "weighted_support":
+                init_vecs = torch.stack(
+                    [
+                        aggregate_support_prototype(
+                            rel_feats[r],
+                            aggregation="weighted_support",
+                            support_weight_tau=float(self.config.prototype.support_weight_tau),
+                        )
+                        for r in ordered
+                    ],
+                    dim=0,
+                )
+            else:
+                init_vecs = torch.stack(
+                    [F.normalize(rel_feats[r].mean(dim=0), p=2, dim=-1, eps=1e-12) for r in ordered],
+                    dim=0,
+                )
         self.model.classifier.expand_for_task(sorted(task.relations), init_vectors=init_vecs)
 
     def _train_step_candidate_rerank(
-        self, batch: dict[str, torch.Tensor], rel_ids: torch.Tensor
+        self,
+        batch: dict[str, torch.Tensor],
+        rel_ids: torch.Tensor,
+        *,
+        current_task_id: int = 0,
+        margin_stats_out: list[dict[str, float | int]] | None = None,
     ) -> tuple[torch.Tensor, list[list[int]]]:
         """Candidate-aware training: global CE on P_{r_true} + candidate CE over {r_true} U hard negs."""
         input_ids = batch["input_ids"]
@@ -393,9 +444,33 @@ class DynaTreeContinualTrainer:
         )
         all_w = F.normalize(self.model.classifier._all_weights(), p=2, dim=-1, eps=1e-12)
         cand_w = all_w[cand_slots]  # [B, M, D]
-        cand_logits = self.model.classifier.scale * (cand_z_norm * cand_w).sum(dim=-1)
+        cand_cos = (cand_z_norm * cand_w).sum(dim=-1)
+        cand_logits = self.model.classifier.scale * cand_cos
         loss_cand = F.cross_entropy(cand_logits, torch.zeros(bsz, dtype=torch.long, device=device))
-        return 0.5 * loss_global + 0.5 * loss_cand, ret_topk_rels
+        total_loss = 0.5 * loss_global + 0.5 * loss_cand
+
+        margin_w = float(self.config.loss.candidate_margin_weight)
+        if margin_w > 0.0:
+            rel_to_cluster = {
+                rel: self.model.tree.nodes[lid].parent_id
+                for rel, lid in self.model.tree.relation_to_node.items()
+            }
+            loss_margin, m_stats = compute_candidate_margin_loss(
+                cand_cos,
+                train_cands=train_cands,
+                margin=float(self.config.loss.candidate_margin),
+                strategy=self.config.loss.candidate_margin_strategy,
+                current_task_id=current_task_id,
+                relation_to_cluster=rel_to_cluster,
+                relation_to_task=self.stream.relation_to_task,
+                focal_gamma=float(self.config.loss.candidate_margin_focal_gamma),
+                scale=float(self.model.classifier.scale),
+            )
+            total_loss = total_loss + margin_w * loss_margin
+            if margin_stats_out is not None:
+                margin_stats_out.append({"loss": float(loss_margin.item()), **m_stats})
+
+        return total_loss, ret_topk_rels
 
     def _phase_e_train_task(self, task: ProtocolV1Task) -> dict[str, Any]:
         if self.model.is_prototype_only:
@@ -424,6 +499,11 @@ class DynaTreeContinualTrainer:
         frozen_snapshot = self.model.snapshot_frozen_state()
         current_rel_set = set(task.relations)
         current_leaf_ids = [self.model.tree.relation_to_node[r] for r in task.relations]
+        init_leaf_snaps = {
+            lid: self.model.prompt_bank.leaf_prompts[lid].detach().clone().cpu()
+            for lid in current_leaf_ids
+            if lid in self.model.prompt_bank.leaf_prompts
+        }
 
         total_samples_seen = 0
         target_in_topk_hits = 0
@@ -432,6 +512,23 @@ class DynaTreeContinualTrainer:
         leaf_nonzero_grad_counts: dict[str, int] = {lid: 0 for lid in current_leaf_ids}
         total_exec_steps = 0
         last_loss = 0.0
+
+        gradient_steps: dict[str, list[float]] = {}
+        gradient_groups: dict[str, list[nn.Parameter]] = {}
+        margin_step_stats: list[dict[str, float | int]] = []
+        reg_step_stats: list[dict[str, float]] = []
+        epoch_losses: list[float] = []
+        l2_lam = float(self.config.loss.leaf_l2_lambda)
+        decorr_lam = float(self.config.loss.leaf_decorr_lambda)
+        decorr_target = self.config.loss.leaf_decorr_target
+        if self.collect_prompt_gradients:
+            bank = self.model.prompt_bank
+            gradient_groups = {
+                "root": [bank.root_prompt] if bank.root_prompt is not None else [],
+                "cluster": list(bank.cluster_prompts.values()),
+                "leaf": list(bank.leaf_prompts.values()),
+            }
+            gradient_steps = {name: [] for name in gradient_groups}
 
         self.model.prompt_bank.train()
         self.model.classifier.train()
@@ -459,7 +556,12 @@ class DynaTreeContinualTrainer:
 
                 optimizer.zero_grad()
                 if self.config.routing.inference_mode == "candidate_rerank" and strategy_override is None:
-                    loss, topk_lists = self._train_step_candidate_rerank(batch, rel_ids)
+                    loss, topk_lists = self._train_step_candidate_rerank(
+                        batch,
+                        rel_ids,
+                        current_task_id=task.task_id,
+                        margin_stats_out=margin_step_stats,
+                    )
                     has_routing = True
                 else:
                     out = self.model.forward_batch(
@@ -476,7 +578,22 @@ class DynaTreeContinualTrainer:
                     topk_lists = (
                         out["routing"].selected_relation_ids.detach().cpu().tolist() if has_routing else []
                     )
+                if l2_lam > 0.0 or decorr_lam > 0.0:
+                    reg_loss, reg_stats = compute_residual_regularization_loss(
+                        self.model.prompt_bank,
+                        self.model.tree,
+                        current_relation_ids=list(task.relations),
+                        l2_lambda=l2_lam,
+                        decorr_lambda=decorr_lam,
+                        decorr_target=decorr_target,
+                    )
+                    loss = loss + reg_loss
+                    reg_step_stats.append(reg_stats)
                 loss.backward()
+                for name, group in gradient_groups.items():
+                    norms = [p.grad.detach().norm() for p in group if p.requires_grad and p.grad is not None]
+                    if norms:
+                        gradient_steps[name].append(torch.stack(norms).norm().item())
 
                 # Track routing recall and zero-grad prompt steps during training
                 if has_routing:
@@ -505,6 +622,7 @@ class DynaTreeContinualTrainer:
                 total_exec_steps += 1
 
             last_loss = epoch_loss / max(1, epoch_steps)
+            epoch_losses.append(float(last_loss))
 
         # Verify frozen parameters (encoder, old prompts, old classifier weights) remained bit-identical
         self.model.assert_frozen_unchanged(frozen_snapshot)
@@ -513,11 +631,46 @@ class DynaTreeContinualTrainer:
         self.model.eval()
         use_eff = self.config.routing.inference_mode == "candidate_rerank"
         ncm_feats = self._compute_prompted_class_means(task, use_effective_leaf_prompt=use_eff)
-        self.model.classifier.update_ncm_prototypes(ncm_feats)
+        eff_ncm_agg = (
+            self.config.prototype.aggregation
+            if self.config.classifier.ncm_aggregation == "inherit"
+            else self.config.classifier.ncm_aggregation
+        )
+        rel_to_cluster = {
+            rel: self.model.tree.nodes[lid].parent_id
+            for rel, lid in self.model.tree.relation_to_node.items()
+        }
+        self.model.classifier.update_ncm_prototypes(
+            ncm_feats,
+            ncm_aggregation=eff_ncm_agg,
+            support_weight_tau=float(self.config.prototype.support_weight_tau),
+            shrinkage_alpha=float(self.config.classifier.ncm_shrinkage_alpha),
+            shrinkage_target=self.config.classifier.ncm_shrinkage_target,
+            relation_to_cluster=rel_to_cluster,
+        )
 
         zero_grad_new_leaf_count = sum(1 for c in leaf_nonzero_grad_counts.values() if c == 0)
+        init_norms = [float(t.norm().item()) for t in init_leaf_snaps.values()]
+        post_norms = [
+            float(self.model.prompt_bank.leaf_prompts[lid].detach().cpu().norm().item())
+            for lid in init_leaf_snaps
+        ]
+        init_post_cos = []
+        for lid, t0 in init_leaf_snaps.items():
+            t1 = self.model.prompt_bank.leaf_prompts[lid].detach().cpu()
+            if float(t0.norm().item()) > 1e-12 and float(t1.norm().item()) > 1e-12:
+                init_post_cos.append(float(F.cosine_similarity(t0.reshape(-1), t1.reshape(-1), dim=0).item()))
         return {
             "final_loss": float(last_loss),
+            "epoch_losses": epoch_losses,
+            "leaf_init_stats": {
+                "strategy": self.config.prompt.init_strategy,
+                "eta": float(self.config.prompt.semantic_init_eta),
+                "mean_init_norm": float(np.mean(init_norms)) if init_norms else 0.0,
+                "mean_post_norm": float(np.mean(post_norms)) if post_norms else 0.0,
+                "mean_init_to_post_cosine": float(np.mean(init_post_cos)) if init_post_cos else None,
+            },
+            "parent_mixture_stats": self.model.prompt_bank.parent_mixture_stats(self.model.tree),
             "trainable_param_count": trainable_param_count,
             "train_target_in_topk_rate": (
                 float(target_in_topk_hits / total_samples_seen) if total_samples_seen > 0 else 0.0
@@ -528,6 +681,32 @@ class DynaTreeContinualTrainer:
             "train_zero_prompt_grad_steps": int(zero_prompt_grad_steps),
             "train_zero_grad_new_leaf_count": int(zero_grad_new_leaf_count),
             "total_train_steps": int(total_exec_steps),
+            **({"candidate_margin": {
+                "weight": float(self.config.loss.candidate_margin_weight),
+                "margin": float(self.config.loss.candidate_margin),
+                "strategy": self.config.loss.candidate_margin_strategy,
+                "steps": len(margin_step_stats),
+                "mean_loss": float(np.mean([s["loss"] for s in margin_step_stats])),
+                "mean_hardest_margin": float(np.mean([s["mean_hardest_margin"] for s in margin_step_stats])),
+                "mean_violation_rate": float(np.mean([s["violation_rate"] for s in margin_step_stats])),
+                "mean_active_pairs": float(np.mean([s["active_pairs"] for s in margin_step_stats])),
+            }} if margin_step_stats else {}),
+            **({"residual_reg": {
+                "leaf_l2_lambda": l2_lam,
+                "leaf_decorr_lambda": decorr_lam,
+                "leaf_decorr_target": decorr_target,
+                "leaf_prompt_dropout": float(self.config.prompt.leaf_prompt_dropout),
+                "mean_l2_loss": float(np.mean([s["l2_loss"] for s in reg_step_stats])),
+                "mean_decorr_loss": float(np.mean([s["decorr_loss"] for s in reg_step_stats])),
+                "mean_total_reg_loss": float(np.mean([s["total_reg_loss"] for s in reg_step_stats])),
+            }} if reg_step_stats else {}),
+            **({"prompt_gradient_norms": {
+                name: {
+                    "steps_with_gradient": len(norms),
+                    "mean_preclip_l2": float(np.mean(norms)) if norms else None,
+                    "max_preclip_l2": max(norms) if norms else None,
+                } for name, norms in gradient_steps.items()
+            }} if gradient_groups else {}),
         }
 
     @torch.no_grad()
@@ -535,9 +714,11 @@ class DynaTreeContinualTrainer:
         self,
         eval_task: ProtocolV1Task,
         strategy_override: str | None = None,
+        *,
+        use_current_support: bool = False,
     ) -> dict[str, Any]:
         self.model.eval()
-        samples = list(eval_task.test_samples)
+        samples = list(eval_task.train_samples if use_current_support else eval_task.test_samples)
         bs = self.config.training.eval_batch_size
 
         true_rels: list[int] = []
@@ -793,6 +974,7 @@ class DynaTreeContinualTrainer:
         self.config.save_yaml(self.output_dir / "resolved_config.yaml")
 
         start_task = 0
+        previous_peak_memory = 0
         if resume_from is not None:
             payload = load_dynatree_checkpoint(
                 ckpt_path=Path(resume_from),
@@ -802,12 +984,21 @@ class DynaTreeContinualTrainer:
                 task_order_fingerprint=self.stream.task_order_fingerprint,
             )
             start_task = int(payload["completed_task_id"]) + 1
+            if self.collect_prompt_gradients:
+                self.run_id = payload["run_id"]
             m_state = payload.get("matrices_state", {})
             if "cosine" in m_state:
                 self.cosine_matrix = PerformanceMatrix.from_dict(m_state["cosine"])
             if "ncm" in m_state:
                 self.ncm_matrix = PerformanceMatrix.from_dict(m_state["ncm"])
             self.stage_records = list(payload.get("stage_records", []))
+            if self.stage_records:
+                self.stage_records[-1]["checkpoint_bytes"] = Path(resume_from).stat().st_size
+                if self.collect_prompt_gradients:
+                    counters = self.stage_records[-1]["trace_resource_counters"]
+                    self.model.query_encoder.stationary_forward_samples = counters["stationary_forward_samples"]
+                    self.model.query_encoder.prompted_forward_samples = counters["prompted_forward_samples"]
+                    previous_peak_memory = counters["peak_allocated_bytes"]
 
         prev_cluster_protos: dict[str, np.ndarray] = {}
         if self.model.tree.initialized:
@@ -827,6 +1018,8 @@ class DynaTreeContinualTrainer:
             # Phase B: Build new relation prototypes
             new_protos = self._phase_b_build_prototypes(task)
             self._last_adapter_stats = self._train_query_adapter_phase(task)
+            if self.collect_prompt_gradients:
+                self._last_rel_tensors.clear()
 
             # Phase C: Update Dynamic Semantic Prompt Tree (via Semantic or M8 Transfer Policy)
             transfer_summary_dict: dict[str, Any] | None = None
@@ -874,6 +1067,10 @@ class DynaTreeContinualTrainer:
             train_stats = self._phase_e_train_task(task)
             train_time = time.perf_counter() - t_start
 
+            if self.collect_prompt_gradients:
+                support_eval = self._evaluate_single_task(task, use_current_support=True)
+                train_stats["postfit_current_support_accuracy"] = support_eval["ncm_acc"]
+
             # Phase F: Evaluate all seen tasks
             eval_stats = self._phase_f_evaluate_seen(task_id)
 
@@ -893,6 +1090,13 @@ class DynaTreeContinualTrainer:
                 "eval_stats": eval_stats,
                 "memory_bytes": self.model.memory_breakdown_bytes(),
             }
+            if self.collect_prompt_gradients:
+                peak = torch.cuda.max_memory_allocated(self.model.device) if self.model.device.type == "cuda" else 0
+                stage_rec["trace_resource_counters"] = {
+                    "stationary_forward_samples": int(self.model.query_encoder.stationary_forward_samples),
+                    "prompted_forward_samples": int(self.model.query_encoder.prompted_forward_samples),
+                    "peak_allocated_bytes": max(previous_peak_memory, peak),
+                }
             if transfer_summary_dict is not None:
                 stage_rec["transfer_summary"] = transfer_summary_dict
             self.stage_records.append(stage_rec)
@@ -911,6 +1115,7 @@ class DynaTreeContinualTrainer:
                     "ncm": self.ncm_matrix.to_dict(),
                 },
                 stage_records=self.stage_records,
+                write_checksum=self.collect_prompt_gradients,
             )
             stage_rec["checkpoint_bytes"] = int(ckpt_path.stat().st_size)
 
@@ -979,7 +1184,7 @@ class DynaTreeContinualTrainer:
             "backbone_params_frozen": int(sum(p.numel() for p in self.model.query_encoder.parameters())),
             "total_persistent_adapter_and_state_params": total_persistent_params,
             "memory_bytes": final_stage["memory_bytes"],
-            "peak_memory_bytes": peak_mem,
+            "peak_memory_bytes": max(previous_peak_memory, peak_mem),
             "final_checkpoint_bytes": final_stage["checkpoint_bytes"],
             "total_train_time_sec": float(sum(r["train_time_sec"] for r in self.stage_records)),
             "total_eval_time_sec": float(sum(r["eval_stats"]["eval_time_sec"] for r in self.stage_records)),

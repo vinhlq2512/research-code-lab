@@ -1,0 +1,39 @@
+{
+  "experiment_id": "M9.1-DT-C4.4-fusion-calibration",
+  "source_experiment_id": "M9.0-DT-C4.4-diagnostics",
+  "dataset": "fewrel",
+  "seed": 2021,
+  "support_holdout_index": 4,
+  "candidate_k": 5,
+  "expected_stages": 8,
+  "relations_per_task": 10,
+  "dataset_fingerprint": "9d4ade6ae00ad2ee170d1ac59b06f426856e018242e320e45e80066de1714ce6",
+  "task_order_fingerprint": "ab4bc736aa47a016d16e488ffac55c2724b952eff38cd51a2b2b5ecd78abbc87",
+  "reference_score_atol": 0.00003,
+  "fixed_weights": {
+    "F00": 0.0,
+    "F01": 0.1,
+    "F025": 0.25,
+    "F05": 0.5,
+    "F075": 0.75,
+    "F09": 0.9,
+    "F10": 1.0
+  },
+  "normalizations": [
+    {"id": "N-RAW", "method": "none"},
+    {"id": "N-MINMAX", "method": "minmax"},
+    {"id": "N-TEMP-R", "method": "temperature", "retrieval_temperature": 0.1, "prompted_temperature": 0.2},
+    {"id": "N-TEMP-P", "method": "temperature", "retrieval_temperature": 0.2, "prompted_temperature": 0.1},
+    {"id": "N-LOGSOFTMAX", "method": "logsoftmax", "retrieval_temperature": 0.1, "prompted_temperature": 0.2},
+    {"id": "N-RANK", "method": "rank"}
+  ],
+  "confidence_rules": ["raw", "prompted", "agreement", "relative"],
+  "confidence_max_shift": 0.4,
+  "disagreement_prompted_weight": 0.25,
+  "selection": {
+    "min_whole_gain": 0.01,
+    "max_forgetting_increase": 0.005,
+    "max_new_on_arrival_drop": 0.01
+  },
+  "timing_repeats": 7
+}

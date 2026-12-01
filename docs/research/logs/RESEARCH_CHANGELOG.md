@@ -59,3 +59,14 @@ Sau chuỗi cải tiến `M7.0–M7.5` (54 lượt chạy hợp lệ trên Colab
 
 ### Next Actions
 Triển khai `M8.1` (`src/dynatree_cre/transfer/gradient_affinity.py`, `directional_lookahead.py`, unit tests) và chạy Colab diagnostic trên FewRel T1 (`TA-G1`, `TA-G2`).
+
+---
+
+## 2026-11-29 — M8.1–M8.3 Verification & Gate A Decision (`Case E`: Giữ `DT-C4.4`, Dừng `M8.4–M8.5`)
+
+### Findings & Evidence (Colab CUDA, `seed=2021`, FewRel Track A)
+- **M8.1–M8.2 (`H1–H4` `PARTIALLY_SUPPORTED`):** Xác nhận trên dữ liệu thật rằng semantic cosine và gradient/probe transfer gần như độc lập ($\rho \in [-0.078, +0.067]$, `42%–53%` gradient conflict, trùng cụm ngữ nghĩa chỉ `3/10` ở `T2`).
+- **M8.3 Group B (`5/5` runs, `H5` & `H8` `NOT_SUPPORTED`):** Dù `TA-V1` đo được khác biệt cấp local probe, khi chạy full 8 tasks, `TA-V1 Matched` (`57.96%`) không vượt thực chất `TA-B1 Random` (`57.84%`) / `TA-B2 Semantic` (`57.79%`) và thua về AIA, New-task learning & Forgetting; dưới `Hybrid gamma=0.25`, **`DT-C4.4` (`58.43%`) thắng `TA-V1 Hybrid` (`56.79%`) `+1.64%`** và nhanh hơn `3.2×`. Ngoài ra `TA-B0` (`Root+Leaf`) đạt `49.83%` `prompted_only` (@3) so với `DT-C2.1` (`44.12%`).
+
+### Decision (`RD-018`)
+Kích hoạt **Gate A `NOT_PASSED` / `Case E`**: giữ `DT-C4.4` làm `ACTIVE_REFERENCE`, dừng mở rộng `M8.4–M8.5` (`MLP`), ghi nhận kết quả âm trung thực và chuyển sang confirmatory multi-seed (`M7.6`).

@@ -1,0 +1,373 @@
+{
+  "protocol_version": "jclr_track_b_phase0_v1",
+  "status": "PROVISIONAL_PENDING_RESEARCHER_REVIEW",
+  "missing_required_references": [
+    "CRE_10_Task_Statistics_Latent_Replay_Research.md",
+    "Task-Agnostic Inference Routing.txt"
+  ],
+  "datasets": {
+    "fewrel_wave_cre": {
+      "data_file": "paper-reproductions/WAVE-CRE/datasets/data_with_marker.json",
+      "data_sha256": "2f781b172761ee1f2afb554e6a82c8e8fbd4ef17e8ad90c072c438a2500a062f",
+      "relation_file": "paper-reproductions/WAVE-CRE/datasets/id2rel.json",
+      "relation_sha256": "157dcfe66976f72b2b2954629c73367c7659279bf4fc6a56551829f3475f2c4b",
+      "num_relations": 80,
+      "num_tasks": 10,
+      "relations_per_task": 8,
+      "per_relation_total": 700,
+      "total_samples": 56000,
+      "wave_sampler_split_per_relation": {
+        "train": 420,
+        "val": 140,
+        "test": 140
+      },
+      "seed_2021_duplicate_marked_text_overlaps": {
+        "train_val": 10,
+        "train_test": 6,
+        "val_test": 1
+      },
+      "seed_2021_duplicate_normalized_text_overlaps": {
+        "train_val": 436,
+        "train_test": 426,
+        "val_test": 146
+      },
+      "seed_2021_task_sequence_8x10": [
+        [
+          "P156",
+          "P84",
+          "P39",
+          "P276",
+          "P410",
+          "P241",
+          "P177",
+          "P264"
+        ],
+        [
+          "P412",
+          "P361",
+          "P1923",
+          "P123",
+          "P118",
+          "P131",
+          "P710",
+          "P355"
+        ],
+        [
+          "P6",
+          "P400",
+          "P101",
+          "P140",
+          "P2094",
+          "P364",
+          "P150",
+          "P466"
+        ],
+        [
+          "P449",
+          "P674",
+          "P991",
+          "P495",
+          "P1346",
+          "P750",
+          "P106",
+          "P25"
+        ],
+        [
+          "P706",
+          "P127",
+          "P413",
+          "P463",
+          "P1408",
+          "P59",
+          "P86",
+          "P740"
+        ],
+        [
+          "P206",
+          "P17",
+          "P136",
+          "P800",
+          "P4552",
+          "P1001",
+          "P931",
+          "P135"
+        ],
+        [
+          "P3373",
+          "P551",
+          "P974",
+          "P921",
+          "P3450",
+          "P137",
+          "P937",
+          "P178"
+        ],
+        [
+          "P26",
+          "P1303",
+          "P1435",
+          "P527",
+          "P155",
+          "P27",
+          "P58",
+          "P57"
+        ],
+        [
+          "P403",
+          "P306",
+          "P175",
+          "P102",
+          "P1411",
+          "P40",
+          "P105",
+          "P460"
+        ],
+        [
+          "P176",
+          "P641",
+          "P22",
+          "P31",
+          "P1344",
+          "P407",
+          "P1877",
+          "P159"
+        ]
+      ]
+    },
+    "tacred_wave_cre": {
+      "data_file": "paper-reproductions/WAVE-CRE/datasets/data_with_marker_tacred.json",
+      "data_sha256": "9c8a1531b78b4db82e3f0643bbb663edc69081cab99ace3fe00b31173d3530c0",
+      "relation_file": "paper-reproductions/WAVE-CRE/datasets/id2rel_tacred.json",
+      "relation_sha256": "210e28cffc307fad96e40c7b81cb2da2f890459ea99268aa4bb465b3eb01f20d",
+      "num_relations": 40,
+      "excluded_from_protocol_v1_41_relations": [
+        "per:country_of_death"
+      ],
+      "no_relation_excluded": true,
+      "num_tasks": 10,
+      "relations_per_task": 4,
+      "total_samples": 16322,
+      "wave_sampler_quirks": [
+        "val_dataset is empty ([]) in paper-reproductions/WAVE-CRE/dataloaders/sampler.py",
+        "test count check uses (count <= 40) before increment, yielding 41 test samples on 19 classes",
+        "12 relations have <100 train samples after test holdout (min=20, max=320, total_train=7391, total_test=1259 at seed=2021)"
+      ],
+      "relations_below_100_train_seed2021": [
+        "per:religion",
+        "org:number_of_employees/members",
+        "org:political/religious_affiliation",
+        "per:stateorprovince_of_birth",
+        "org:dissolved",
+        "org:shareholders",
+        "per:alternate_names",
+        "per:city_of_death",
+        "per:stateorprovince_of_death",
+        "per:country_of_birth",
+        "per:date_of_birth",
+        "per:city_of_birth"
+      ],
+      "per_relation_counts_seed2021": {
+        "org:founded_by": {
+          "raw_total": 192,
+          "wave_sampler_train_cap320": 154,
+          "wave_sampler_test_cap41": 38
+        },
+        "per:employee_of": {
+          "raw_total": 1788,
+          "wave_sampler_train_cap320": 320,
+          "wave_sampler_test_cap41": 41
+        },
+        "org:alternate_names": {
+          "raw_total": 1021,
+          "wave_sampler_train_cap320": 320,
+          "wave_sampler_test_cap41": 41
+        },
+        "per:cities_of_residence": {
+          "raw_total": 563,
+          "wave_sampler_train_cap320": 320,
+          "wave_sampler_test_cap41": 41
+        },
+        "per:children": {
+          "raw_total": 248,
+          "wave_sampler_train_cap320": 207,
+          "wave_sampler_test_cap41": 41
+        },
+        "per:title": {
+          "raw_total": 2943,
+          "wave_sampler_train_cap320": 320,
+          "wave_sampler_test_cap41": 41
+        },
+        "per:siblings": {
+          "raw_total": 220,
+          "wave_sampler_train_cap320": 179,
+          "wave_sampler_test_cap41": 41
+        },
+        "per:religion": {
+          "raw_total": 100,
+          "wave_sampler_train_cap320": 80,
+          "wave_sampler_test_cap41": 20
+        },
+        "per:age": {
+          "raw_total": 590,
+          "wave_sampler_train_cap320": 320,
+          "wave_sampler_test_cap41": 41
+        },
+        "org:website": {
+          "raw_total": 137,
+          "wave_sampler_train_cap320": 110,
+          "wave_sampler_test_cap41": 27
+        },
+        "per:stateorprovinces_of_residence": {
+          "raw_total": 412,
+          "wave_sampler_train_cap320": 320,
+          "wave_sampler_test_cap41": 41
+        },
+        "org:member_of": {
+          "raw_total": 140,
+          "wave_sampler_train_cap320": 112,
+          "wave_sampler_test_cap41": 28
+        },
+        "org:top_members/employees": {
+          "raw_total": 2236,
+          "wave_sampler_train_cap320": 320,
+          "wave_sampler_test_cap41": 41
+        },
+        "per:countries_of_residence": {
+          "raw_total": 593,
+          "wave_sampler_train_cap320": 320,
+          "wave_sampler_test_cap41": 41
+        },
+        "org:city_of_headquarters": {
+          "raw_total": 464,
+          "wave_sampler_train_cap320": 320,
+          "wave_sampler_test_cap41": 41
+        },
+        "org:members": {
+          "raw_total": 201,
+          "wave_sampler_train_cap320": 161,
+          "wave_sampler_test_cap41": 40
+        },
+        "org:country_of_headquarters": {
+          "raw_total": 576,
+          "wave_sampler_train_cap320": 320,
+          "wave_sampler_test_cap41": 41
+        },
+        "per:spouse": {
+          "raw_total": 324,
+          "wave_sampler_train_cap320": 283,
+          "wave_sampler_test_cap41": 41
+        },
+        "org:stateorprovince_of_headquarters": {
+          "raw_total": 280,
+          "wave_sampler_train_cap320": 239,
+          "wave_sampler_test_cap41": 41
+        },
+        "org:number_of_employees/members": {
+          "raw_total": 94,
+          "wave_sampler_train_cap320": 76,
+          "wave_sampler_test_cap41": 18
+        },
+        "org:parents": {
+          "raw_total": 348,
+          "wave_sampler_train_cap320": 307,
+          "wave_sampler_test_cap41": 41
+        },
+        "org:subsidiaries": {
+          "raw_total": 340,
+          "wave_sampler_train_cap320": 299,
+          "wave_sampler_test_cap41": 41
+        },
+        "per:origin": {
+          "raw_total": 457,
+          "wave_sampler_train_cap320": 320,
+          "wave_sampler_test_cap41": 41
+        },
+        "org:political/religious_affiliation": {
+          "raw_total": 115,
+          "wave_sampler_train_cap320": 92,
+          "wave_sampler_test_cap41": 23
+        },
+        "per:other_family": {
+          "raw_total": 239,
+          "wave_sampler_train_cap320": 198,
+          "wave_sampler_test_cap41": 41
+        },
+        "per:stateorprovince_of_birth": {
+          "raw_total": 46,
+          "wave_sampler_train_cap320": 37,
+          "wave_sampler_test_cap41": 9
+        },
+        "org:dissolved": {
+          "raw_total": 25,
+          "wave_sampler_train_cap320": 20,
+          "wave_sampler_test_cap41": 5
+        },
+        "per:date_of_death": {
+          "raw_total": 188,
+          "wave_sampler_train_cap320": 151,
+          "wave_sampler_test_cap41": 37
+        },
+        "org:shareholders": {
+          "raw_total": 89,
+          "wave_sampler_train_cap320": 72,
+          "wave_sampler_test_cap41": 17
+        },
+        "per:alternate_names": {
+          "raw_total": 115,
+          "wave_sampler_train_cap320": 92,
+          "wave_sampler_test_cap41": 23
+        },
+        "per:parents": {
+          "raw_total": 240,
+          "wave_sampler_train_cap320": 199,
+          "wave_sampler_test_cap41": 41
+        },
+        "per:schools_attended": {
+          "raw_total": 179,
+          "wave_sampler_train_cap320": 144,
+          "wave_sampler_test_cap41": 35
+        },
+        "per:cause_of_death": {
+          "raw_total": 169,
+          "wave_sampler_train_cap320": 136,
+          "wave_sampler_test_cap41": 33
+        },
+        "per:city_of_death": {
+          "raw_total": 109,
+          "wave_sampler_train_cap320": 88,
+          "wave_sampler_test_cap41": 21
+        },
+        "per:stateorprovince_of_death": {
+          "raw_total": 63,
+          "wave_sampler_train_cap320": 51,
+          "wave_sampler_test_cap41": 12
+        },
+        "org:founded": {
+          "raw_total": 128,
+          "wave_sampler_train_cap320": 103,
+          "wave_sampler_test_cap41": 25
+        },
+        "per:country_of_birth": {
+          "raw_total": 33,
+          "wave_sampler_train_cap320": 27,
+          "wave_sampler_test_cap41": 6
+        },
+        "per:date_of_birth": {
+          "raw_total": 72,
+          "wave_sampler_train_cap320": 58,
+          "wave_sampler_test_cap41": 14
+        },
+        "per:city_of_birth": {
+          "raw_total": 70,
+          "wave_sampler_train_cap320": 56,
+          "wave_sampler_test_cap41": 14
+        },
+        "per:charges": {
+          "raw_total": 175,
+          "wave_sampler_train_cap320": 140,
+          "wave_sampler_test_cap41": 35
+        }
+      }
+    }
+  }
+}
