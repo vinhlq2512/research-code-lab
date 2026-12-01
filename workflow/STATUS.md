@@ -3,9 +3,9 @@
 **Master's Thesis Project**: Continual Relation Extraction with Task-Aware Prompt Adaptation (TAPTA / TAPA-CRE)  
 **Active Proposed Method within TAPTA (since 2026-11-27)**: DynaTree-CRE (`DT-C4.4` is `ACTIVE_REFERENCE`; M8 `TA-DynaTree-CRE` concluded at Gate A / `Case E`)  
 **Execution Policy**: 100% Real-Data Experiments on Google Colab GPU (`device: cuda`)  
-**Last Updated**: 2026-11-30  
-**Current Phase**: M9.0–M9.7 Dev Fold 4 Screening Completed (`SC-K3-SEM` **PASSES Gate 0–3 (`60,00%` T8, `11,43%` Fgt, `ACCEPT_FOR_CONFIRMATION`)**; `R-L2-1e2` `60,00%` & `P-SEM` R@5 `91,25%` `NEEDS_MORE_EVIDENCE`) -> Next: **`M9.8 / C` Component Combination + Enhanced Flat Control**  
-**Active Branch**: `feat/dynatree-cre` (`bab67f7`)  
+**Last Updated**: 2026-12-01  
+**Current Phase**: M9.0–M9.8 Dev Fold 4 Screening Closed (`SC+MM` & `L2+MM` hit `60,00%` T8 / `10,00%` Fgt / `69,57%` Cond, clearly beating Enhanced Flat `57,50%` & `18,57%` Fgt; `P-SEM` rejected from combo) -> Next: **`M9.9 / Confirm` Multi-Seed Benchmark (`Seeds 2021–2023`, `RD-019`)**  
+**Active Branch**: `feat/dynatree-cre` (`d4f7bee`)  
 **Source of Truth**: `docs/research/README.md` · `docs/research/m8/README.md` · `docs/research/m9/README.md`  
 
 ---

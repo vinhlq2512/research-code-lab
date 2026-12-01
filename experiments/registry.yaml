@@ -1144,6 +1144,82 @@ experiments:
       notebook_path: notebooks/m9_7_colab_multiparent_prompts_seed2021.ipynb
       report: docs/research/m9/M9_7_MULTIPARENT_PROMPTS.md
 
+  - id: M9.8-C-combination-screening
+    title: M9.8 — Tổ hợp thành phần, Leave-One-Out & Enhanced Flat Controls (8 runs)
+    method: dynatree_cre
+    execution_mode: google_colab_gpu
+    status: completed_real
+    date: '2026-12-01'
+    evaluation_role: development_support_holdout
+    git_commit: d4f7bee9fa8e46f4a036535d519545b8ffb947aa
+    dataset_fingerprint: 9d4ade6ae00ad2ee170d1ac59b06f426856e018242e320e45e80066de1714ce6
+    task_order_fingerprint: ab4bc736aa47a016d16e488ffac55c2724b952eff38cd51a2b2b5ecd78abbc87
+    hardware:
+      gpu: Tesla T4
+    results:
+      reference_dt_c4_4_t8_whole: 0.5875
+      variants:
+        C-CORE:
+          run_id: 20261130T162337Z
+          final_ncm_whole_accuracy: 0.5875
+          zscore_t8_offline: 0.6
+          average_incremental_accuracy: 0.6555803571428571
+          average_forgetting: 0.11428571428571428
+          conditional_rerank_ncm_accuracy: 0.6811594202898551
+        C-CORE-NO-SC:
+          run_id: 20261130T162704Z
+          final_ncm_whole_accuracy: 0.6
+          average_incremental_accuracy: 0.6427083333333333
+          average_forgetting: 0.1
+          conditional_rerank_ncm_accuracy: 0.6956521739130435
+        C-CORE-NO-L2:
+          run_id: 20261130T163047Z
+          final_ncm_whole_accuracy: 0.6
+          average_incremental_accuracy: 0.6572172619047619
+          average_forgetting: 0.1
+          conditional_rerank_ncm_accuracy: 0.6956521739130435
+        C-FLAT-CORE-NAT:
+          run_id: 20261130T163438Z
+          final_ncm_whole_accuracy: 0.575
+          average_incremental_accuracy: 0.6444940476190476
+          average_forgetting: 0.17142857142857143
+          conditional_rerank_ncm_accuracy: 0.6764705882352942
+        C-FLAT-CORE-RM:
+          run_id: 20261130T163824Z
+          final_ncm_whole_accuracy: 0.575
+          average_incremental_accuracy: 0.6409970238095238
+          average_forgetting: 0.18571428571428572
+          conditional_rerank_ncm_accuracy: 0.6666666666666666
+        C-FULL:
+          run_id: 20261130T164210Z
+          final_ncm_whole_accuracy: 0.575
+          average_incremental_accuracy: 0.6667857142857143
+          average_forgetting: 0.17142857142857143
+          recall_at_5: 0.9125
+          conditional_rerank_ncm_accuracy: 0.6301369863013698
+        C-FULL-NO-SC:
+          run_id: 20261130T164557Z
+          final_ncm_whole_accuracy: 0.575
+          average_incremental_accuracy: 0.650297619047619
+          average_forgetting: 0.17142857142857143
+          recall_at_5: 0.9125
+          conditional_rerank_ncm_accuracy: 0.6301369863013698
+        C-FLAT-FULL-RM:
+          run_id: 20261130T164944Z
+          final_ncm_whole_accuracy: 0.575
+          average_incremental_accuracy: 0.6605208333333333
+          average_forgetting: 0.2
+          recall_at_5: 0.9125
+          conditional_rerank_ncm_accuracy: 0.6301369863013698
+    research_decision: ACCEPT_FOR_CONFIRMATION
+    artifacts:
+      results_dir: runs/m9_8_colab_results
+      summary_json: runs/m9_8_colab_results/comparison_summary.json
+      zip_bundle: m9_8_colab_results.zip
+      zip_sha256: 7f554c79f837988a331837733f001e468f71dc06d51a837732b72f02823e4386
+      notebook_path: notebooks/m9_8_colab_combination_seed2021.ipynb
+      report: docs/research/m9/M9_8_COMBINATION.md
+
 
 
 
