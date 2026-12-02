@@ -26,6 +26,8 @@ class JCLRConfig:
     pq: int = 64
     pz: int = 64
     projection_mode: str = "fixed_t1_pca"  # fixed_t1_pca | orthonormal_random | identity
+    q_projection_mode: str | None = None
+    z_projection_mode: str | None = None
     projection_seed: int = 2021
     prompt_length: int = 8
     max_seq_len: int = 256
@@ -67,8 +69,13 @@ class JCLRConfig:
     clean_eval_only: bool = True
 
     def validate(self) -> None:
-        if self.projection_mode not in ("fixed_t1_pca", "orthonormal_random", "identity"):
+        valid_proj = ("fixed_t1_pca", "orthonormal_random", "identity")
+        if self.projection_mode not in valid_proj:
             raise ValueError(f"Unsupported projection_mode: {self.projection_mode}")
+        if self.q_projection_mode is not None and self.q_projection_mode not in valid_proj:
+            raise ValueError(f"Unsupported q_projection_mode: {self.q_projection_mode}")
+        if self.z_projection_mode is not None and self.z_projection_mode not in valid_proj:
+            raise ValueError(f"Unsupported z_projection_mode: {self.z_projection_mode}")
         if self.estimator not in ("joint_shrinkage", "ledoit_wolf"):
             raise ValueError(f"Unsupported estimator: {self.estimator}")
         if self.replay_mode not in (
@@ -418,6 +425,8 @@ class JCLRModel(nn.Module):
             pz=config.pz,
             mode=config.projection_mode,
             seed=config.projection_seed,
+            q_mode=config.q_projection_mode,
+            z_mode=config.z_projection_mode,
         )
         # On T1 before projection fit, fixed_t1_pca warms up in dz; once frozen it operates strictly in (pq, pz)
         init_q_dim = config.pq if self.projection.frozen else self.extractor.dq

@@ -29,6 +29,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--replay-mode", type=str, default=None, help="Override replay_mode (C0-C9).")
     parser.add_argument("--eval-protocol", type=str, default=None, help="clean_marked_test | wave_compatible_raw | entity_pair_overlap_diagnostic.")
     parser.add_argument("--gamma", type=float, default=None, help="Override JS loss weight gamma.")
+    parser.add_argument("--pq", type=int, default=None, help="Override projected query dim pq.")
+    parser.add_argument("--pz", type=int, default=None, help="Override projected prompted dim pz.")
+    parser.add_argument("--projection-mode", type=str, default=None, help="fixed_t1_pca | orthonormal_random | identity.")
+    parser.add_argument("--q-projection-mode", type=str, default=None, help="Optional branch override for q.")
+    parser.add_argument("--z-projection-mode", type=str, default=None, help="Optional branch override for z.")
+    parser.add_argument("--shrinkage", type=float, default=None, help="Override joint shrinkage lambda.")
+    parser.add_argument("--lr-head", type=float, default=None, help="Override alignment head learning rate.")
+    parser.add_argument("--epochs-align", type=int, default=None, help="Override head alignment epochs.")
     parser.add_argument("--max-tasks", type=int, default=None, help="Optional cap on tasks (e.g. 2 or 3 for smoke).")
     parser.add_argument("--backbone-revision", type=str, default=None, help="Pinned HF model revision.")
     parser.add_argument("--allow-hub-download", action="store_true", help="Allow HF Hub download if uncached.")
@@ -72,6 +80,22 @@ def main() -> None:
         cfg.clean_eval_only = (args.eval_protocol == "clean_marked_test")
     if args.gamma is not None:
         cfg.gamma = float(args.gamma)
+    if args.pq is not None:
+        cfg.pq = int(args.pq)
+    if args.pz is not None:
+        cfg.pz = int(args.pz)
+    if args.projection_mode is not None:
+        cfg.projection_mode = args.projection_mode
+    if args.q_projection_mode is not None:
+        cfg.q_projection_mode = args.q_projection_mode
+    if args.z_projection_mode is not None:
+        cfg.z_projection_mode = args.z_projection_mode
+    if args.shrinkage is not None:
+        cfg.shrinkage = float(args.shrinkage)
+    if args.lr_head is not None:
+        cfg.lr_head = float(args.lr_head)
+    if args.epochs_align is not None:
+        cfg.epochs_align = int(args.epochs_align)
     if args.backbone_revision is not None:
         cfg.backbone_revision = args.backbone_revision
     if args.allow_hub_download:

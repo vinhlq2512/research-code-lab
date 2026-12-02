@@ -15,8 +15,22 @@ def _canonicalize_svd_columns(u: torch.Tensor) -> torch.Tensor:
     return u * signs
 
 
+def _build_static_matrix(d: int, p: int, mode: str, gen: torch.Generator) -> torch.Tensor | None:
+    if mode == "identity":
+        if p != d:
+            raise ValueError(f"identity projection requires projected dim p={p} == input dim d={d}.")
+        return torch.eye(d, dtype=torch.float32)
+    if mode == "orthonormal_random":
+        g = torch.randn(d, p, generator=gen, dtype=torch.float64)
+        q_mat, _ = torch.linalg.qr(g, mode="reduced")
+        return q_mat.float()
+    return None
+
+
 class FrozenProjection:
     """Immutable linear projections a = U_q^T (q - m_{q0}), b = U_z^T (z - m_{z0})."""
+
+    VALID_MODES = ("fixed_t1_pca", "orthonormal_random", "identity")
 
     def __init__(
         self,
@@ -26,19 +40,24 @@ class FrozenProjection:
         pz: int,
         mode: str = "fixed_t1_pca",
         seed: int = 2021,
+        *,
+        q_mode: str | None = None,
+        z_mode: str | None = None,
     ) -> None:
-        if mode not in ("fixed_t1_pca", "orthonormal_random", "identity"):
-            raise ValueError(f"Unsupported projection mode: {mode}")
+        qm = mode if q_mode is None else str(q_mode)
+        zm = mode if z_mode is None else str(z_mode)
+        if mode not in self.VALID_MODES or qm not in self.VALID_MODES or zm not in self.VALID_MODES:
+            raise ValueError(f"Unsupported projection mode: mode={mode}, q_mode={qm}, z_mode={zm}")
         if pq <= 0 or pz <= 0 or pq > dq or pz > dz:
             raise ValueError(f"Invalid projection dims pq={pq}/{dq}, pz={pz}/{dz}")
-        if mode == "identity" and (pq != dq or pz != dz):
-            raise ValueError("identity projection requires pq == dq and pz == dz.")
 
         self.dq = int(dq)
         self.dz = int(dz)
         self.pq = int(pq)
         self.pz = int(pz)
-        self.mode = mode
+        self.mode = f"{qm}+{zm}" if qm != zm else qm
+        self.q_mode = qm
+        self.z_mode = zm
         self.seed = int(seed)
         self.frozen: bool = False
         self.mq0 = torch.zeros(self.dq, dtype=torch.float32)
@@ -47,19 +66,14 @@ class FrozenProjection:
         self.uz = torch.empty(self.dz, self.pz, dtype=torch.float32)
         self._fingerprint: str = ""
 
-        if mode == "identity":
-            self.uq = torch.eye(self.dq, dtype=torch.float32)
-            self.uz = torch.eye(self.dz, dtype=torch.float32)
-            self.frozen = True
-            self._fingerprint = self._compute_fingerprint()
-        elif mode == "orthonormal_random":
-            gen = torch.Generator(device="cpu").manual_seed(self.seed)
-            gq = torch.randn(self.dq, self.pq, generator=gen, dtype=torch.float64)
-            gz = torch.randn(self.dz, self.pz, generator=gen, dtype=torch.float64)
-            qq, _ = torch.linalg.qr(gq, mode="reduced")
-            qz, _ = torch.linalg.qr(gz, mode="reduced")
-            self.uq = qq.float()
-            self.uz = qz.float()
+        gen = torch.Generator(device="cpu").manual_seed(self.seed)
+        static_uq = _build_static_matrix(self.dq, self.pq, self.q_mode, gen)
+        static_uz = _build_static_matrix(self.dz, self.pz, self.z_mode, gen)
+        if static_uq is not None:
+            self.uq = static_uq
+        if static_uz is not None:
+            self.uz = static_uz
+        if (static_uq is not None) and (static_uz is not None):
             self.frozen = True
             self._fingerprint = self._compute_fingerprint()
 
@@ -90,17 +104,16 @@ class FrozenProjection:
 
         qf = q.detach().cpu().double()
         zf = z.detach().cpu().double()
-        mq = qf.mean(dim=0)
-        mz = zf.mean(dim=0)
-        _, _, vq_t = torch.linalg.svd(qf - mq, full_matrices=(qf.size(0) < self.pq))
-        _, _, vz_t = torch.linalg.svd(zf - mz, full_matrices=(zf.size(0) < self.pz))
-        uq = _canonicalize_svd_columns(vq_t[: self.pq].T)
-        uz = _canonicalize_svd_columns(vz_t[: self.pz].T)
-
-        self.mq0 = mq.float()
-        self.mz0 = mz.float()
-        self.uq = uq.float()
-        self.uz = uz.float()
+        if self.q_mode == "fixed_t1_pca":
+            mq = qf.mean(dim=0)
+            _, _, vq_t = torch.linalg.svd(qf - mq, full_matrices=(qf.size(0) < self.pq))
+            self.mq0 = mq.float()
+            self.uq = _canonicalize_svd_columns(vq_t[: self.pq].T).float()
+        if self.z_mode == "fixed_t1_pca":
+            mz = zf.mean(dim=0)
+            _, _, vz_t = torch.linalg.svd(zf - mz, full_matrices=(zf.size(0) < self.pz))
+            self.mz0 = mz.float()
+            self.uz = _canonicalize_svd_columns(vz_t[: self.pz].T).float()
         self.frozen = True
         self._fingerprint = self._compute_fingerprint()
 
@@ -164,6 +177,8 @@ class FrozenProjection:
             "pq": self.pq,
             "pz": self.pz,
             "mode": self.mode,
+            "q_mode": self.q_mode,
+            "z_mode": self.z_mode,
             "seed": self.seed,
             "frozen": self.frozen,
             "mq0": self.mq0.clone(),
@@ -181,6 +196,8 @@ class FrozenProjection:
         obj.pq = int(state["pq"])
         obj.pz = int(state["pz"])
         obj.mode = str(state["mode"])
+        obj.q_mode = str(state.get("q_mode", obj.mode))
+        obj.z_mode = str(state.get("z_mode", obj.mode))
         obj.seed = int(state["seed"])
         obj.frozen = bool(state["frozen"])
         obj.mq0 = state["mq0"].detach().cpu().float().clone()

@@ -55,6 +55,8 @@ def test_i01_u17_u18_tiny_3task_pipeline_resume_and_controls(tmp_path: Path) -> 
         assert res["transient_buffers_cleared"] is True
         assert trainer.last_extracted_pairs is None  # U17 buffer cleanup
         assert "seed_manifest" in res
+        assert res["stages"][0]["dev_conditional"]["val_post_align"] is True
+        assert 0.0 <= res["stages"][0]["dev_conditional"]["val_cil_acc"] <= 1.0
         assert "projection_diag" in res["stages"][0]["dev_conditional"]
         assert set(res["stages"][-1]["eval_stats"]["protocol_macros"].keys()) == {
             "wave_compatible_raw",

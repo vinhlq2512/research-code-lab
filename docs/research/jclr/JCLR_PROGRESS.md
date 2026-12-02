@@ -36,6 +36,8 @@
 
 ## 4. Phase Gate Status & Remaining Blockers
 
-- **Phase 0 & CPU (`U01–U19`, `I01`):** **`PASS`** (`ADR-001` resolved via Option 2 replacement specs; all `C0–C9` controls & leakage masks tested).
-- **Phase 1 / `I02` / `I03` (Colab T4 Real-Data Mechanism Verification):** **`BLOCKED / NOT RUN`** locally per `Colab-Only` policy & no local NVIDIA T4 GPU.
+- **Phase 0 & CPU (`U01–U19`, `I01`):** **`PASS`** (`16` JCLR tests + `93` Track A tests).
+- **Phase 1 / `I02` & `I03` (Colab T4 `T1/T2` Smoke, `jclr_i02_smoke_results.zip`, `fa05a17...`):**
+  - **`I03` Hardware:** **`PASS`** (`peak_alloc=668.7 MiB`, `peak_reserved=1,632.0 MiB`, `0` marker truncations, `210.9s–243.1s`).
+  - **`I02` Mechanism Check:** **`PASS EXECUTION / DOWNSTREAM H1 INCONCLUSIVE`** — Held-out `val_conditional_mse` strongly beats mean-only (`-71.7%` at `T1`, `-51.6%` at `T2`), and statistical replay beats `C0` (`80.40%` vs `60.98%`), **but** `C4` (`80.40%`), `C2` (`80.40%`), `C3` (`80.36%`), `C1` (`80.40%`), and `C5` (`80.18%`) are nearly tied (`gamma*JS` = `1.1%` of `align_total`; `EVR_q` drops to `0.3574` at `T2`; `OracleGap = 12.19%`). Full 10-task / multi-seed runs remain **GATED** until projection dimension & router/JS scaling diagnostics are resolved.
 - **External Literature Line-Level Audit:** `WAVE++`, `HiDe-Prompt`, `SLCA`, `EoE`, `FeCAM`, `AdaGauss` lack local source clones and `AGR` has no indexed public repo; thesis novelty claims remain strictly provisional.

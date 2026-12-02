@@ -130,3 +130,12 @@ def test_u12_u17_frozen_projection_and_memory_bank_compliance() -> None:
     assert diag["reconstruction_mse_q"] >= 0.0 and diag["effective_rank_q"] >= 1.0
     raw_state = bank.state_dict()
     assert "samples" not in raw_state and "features" not in raw_state
+
+    # Asymmetric branch mode: identity on router q (dq), fixed_t1_pca on classifier z (pz)
+    asym = FrozenProjection(dq=24, dz=32, pq=24, pz=10, mode="fixed_t1_pca", seed=2021, q_mode="identity", z_mode="fixed_t1_pca")
+    asym.fit_t1(q, z)
+    assert torch.allclose(asym.uq, torch.eye(24))
+    assert asym.transform_q(q[:3]).shape == (3, 24)
+    assert asym.transform_z(z[:3]).shape == (3, 10)
+    asym_rt = FrozenProjection.from_state_dict(asym.state_dict())
+    assert asym_rt.fingerprint == asym.fingerprint and asym_rt.q_mode == "identity" and asym_rt.z_mode == "fixed_t1_pca"

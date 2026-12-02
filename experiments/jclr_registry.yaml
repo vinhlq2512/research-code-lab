@@ -16,14 +16,32 @@ experiments:
 
   JCLR-I02:
     title: "Real FewRel 100-shot T1/T2 mechanism verification (seed=2021)"
-    status: pending_colab_gpu
+    status: verified_inconclusive_mechanism
     config: configs/jclr/track_b/jclr_c4_fewrel_100shot_seed2021.yaml
     max_tasks: 2
+    bundle_sha256: fa05a175626793ff5f7c74bd43f054b4a59c7a2c70100dfd343d882d92d21dca
+    results:
+      C4_t2_macro: 0.8040
+      C2_t2_macro: 0.8040
+      C5_t2_macro: 0.8018
+      C3_t2_macro: 0.8036
+      C1_t2_macro: 0.8040
+      C0_t2_macro: 0.6098
 
   JCLR-I03:
     title: "Colab T4 hardware VRAM & latency smoke benchmark"
+    status: pass_verified_t4
+    config: configs/jclr/track_b/jclr_c4_fewrel_100shot_seed2021.yaml
+    peak_allocated_mib: 668.7
+    peak_reserved_mib: 1632.0
+    wall_time_sec_range: [210.91, 243.09]
+
+  JCLR-I02B-DIAG:
+    title: "FewRel 100-shot T1/T2 diagnostic sweep (pq=pz=128 / orthonormal_random / identity-q + gamma in {0.5, 1.0})"
     status: pending_colab_gpu
     config: configs/jclr/track_b/jclr_c4_fewrel_100shot_seed2021.yaml
+    notebook: notebooks/jclr_i02b_diag_seed2021.ipynb
+    max_tasks: 2
 
   JCLR-C0:
     title: "No replay control (gamma=0.0)"

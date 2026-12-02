@@ -30,5 +30,5 @@ Status values: `NOT STARTED` | `IN PROGRESS` | `PASS` | `FAIL` | `BLOCKED`
 | `U16–U19` | Strict access guard, 3 eval protocols + TACRED 10% val, `M_raw=0` compliance, atomic resume, 10×10 metrics | `PASS` | `test_protocol.py`, `test_statistics.py`, `test_resume.py` (`16 passed in 3.95s`; full suite `109 passed in 14.06s`) |
 | `U20` | Optional affine transport | `NOT STARTED` | Deferred until post-MVP Phase 4 (explicitly excluded from MVP) |
 | `I01` | Tiny 3-task CPU end-to-end synthetic pipeline (`C0–C9` + resume) | `PASS` | `tests/dynatree_cre/jclr/test_resume.py::test_i01_u17_u18*` |
-| `I02` | Real FewRel capped-100-shot `T1/T2` `bert-base-uncased` smoke (`seed=2021`) | `BLOCKED` | Config ready ([jclr_c4_fewrel_100shot_seed2021.yaml](../../../configs/jclr/track_b/jclr_c4_fewrel_100shot_seed2021.yaml)); `NOT RUN` locally per `Colab-Only` policy & no local T4 |
-| `I03` | Colab T4 GPU hardware & VRAM smoke | `BLOCKED` | Awaits Colab T4 GPU execution authorization (`JCLR_MECHANISM_REPORT.md`) |
+| `I02` | Real FewRel capped-100-shot `T1/T2` `bert-base-uncased` smoke (`seed=2021`) | `PASS` *(Mechanism null/inconclusive; do not advance to Phase 3)* | Executed on Colab T4 (`jclr_i02_smoke_results.zip`, `fa05a17...`): `C4=80.40%` vs `C2=80.40%`, `C3=80.36%`, `C5=80.18%`, `C0=60.98%`; dev cond MSE `-51.6%..-71.7%`; see [JCLR_MECHANISM_REPORT.md](./JCLR_MECHANISM_REPORT.md) |
+| `I03` | Colab T4 GPU hardware & VRAM smoke | `PASS` | Measured `peak_alloc=668.7 MiB`, `peak_reserved=1,632.0 MiB` (`< 14 GiB`), `211s–243s`/run, `0` marker truncations |

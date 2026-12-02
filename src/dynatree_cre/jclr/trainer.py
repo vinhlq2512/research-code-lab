@@ -149,13 +149,22 @@ class JCLRTrainer:
         pred_rt = [self.model.router.seen_ids[int(s.item())] for s in val_lq.argmax(dim=-1)]
         cls_acc = float(sum(p == int(y.item()) for p, y in zip(pred_cls, val_pairs.y)) / val_pairs.y.size(0))
         rt_acc = float(sum(p == int(task_id) for p in pred_rt) / val_pairs.y.size(0))
+        cil_hits = 0
+        for st_idx in range(0, len(clean_val), int(self.config.eval_batch_size)):
+            v_chunk = clean_val[st_idx : st_idx + int(self.config.eval_batch_size)]
+            v_batch = self.model.extractor.collate(v_chunk, max_seq_len=self.config.max_seq_len, device=self.model.device)
+            cil_out = self.model.predict_cil(v_batch)
+            cil_hits += int((cil_out["pred_classes"] == v_batch["labels"]).sum().item())
+        val_cil_acc = float(cil_hits / max(1, len(clean_val)))
         return {
+            "val_post_align": True,
             "val_samples": len(clean_val),
             "raw_val_samples": len(val_samples),
             "val_mean_only_mse": float(sum(mean_errs) / max(1, len(mean_errs))),
             "val_conditional_mse": float(sum(cond_errs) / max(1, len(cond_errs))),
             "val_classifier_acc": cls_acc,
             "val_router_acc": rt_acc,
+            "val_cil_acc": val_cil_acc,
             "projection_diag": proj_diag,
         }
 
@@ -528,12 +537,13 @@ class JCLRTrainer:
                     }
                 )
 
-            dev_cond = self._dev_conditional_diagnostic(tid, val_samples)
-
             # 4. Align router & classifier on balanced real current + synthetic old pairs
             align_stats = self._align_heads(
                 task_id=tid, cur_a=cur_a, cur_b=cur_b, cur_y=cur_y, cur_routes=cur_routes
             )
+
+            # Post-align clean current-task validation diagnostic (reflects trained router & classifier)
+            dev_cond = self._dev_conditional_diagnostic(tid, val_samples)
 
             # Explicit transient buffer release before evaluation & checkpoint (U17)
             del pairs, cur_a, cur_b, cur_y, cur_routes
