@@ -12,7 +12,7 @@ import torch
 import torch.nn.functional as F
 
 from src.dynatree_cre.checkpoint import capture_rng_state, file_sha256, restore_rng_state
-from src.dynatree_cre.jclr.data_track_b import GuardedTrackBStream, TrackBSample
+from src.dynatree_cre.jclr.data_track_b import GuardedTrackBStream, TrackBSample, build_seed_manifest
 from src.dynatree_cre.jclr.losses import RoutingClassifierAlignmentLoss, build_route_incidence_matrix
 from src.dynatree_cre.jclr.memory import StatisticalMemoryBank
 from src.dynatree_cre.jclr.metrics import JCLRMetricsTracker, compute_classification_calibration
@@ -36,6 +36,7 @@ class JCLRTrainer:
         self.config = config
         self.stream = stream
         self.output_dir = Path(output_dir) if output_dir is not None else None
+        self.seed_manifest = build_seed_manifest(config.seed, config.subset_seed)
         set_deterministic_seed(config.seed)
 
         self.model = JCLRModel(config)
@@ -55,8 +56,8 @@ class JCLRTrainer:
             detach_classifier_for_js=config.detach_classifier_for_js,
             detach_router_for_js=config.detach_router_for_js,
         )
-        self.replay_rng = torch.Generator(device="cpu").manual_seed(config.seed + 10007)
-        self.shuffle_rng = torch.Generator(device="cpu").manual_seed(config.seed + 20011)
+        self.replay_rng = torch.Generator(device="cpu").manual_seed(int(self.seed_manifest["latent_sampling"]))
+        self.shuffle_rng = torch.Generator(device="cpu").manual_seed(int(self.seed_manifest["pair_shuffling"]))
         self.last_extracted_pairs: PairedExtractionBatch | None = None
         self.stage_records: list[dict[str, Any]] = []
 
@@ -73,7 +74,7 @@ class JCLRTrainer:
         ]
         opt = torch.optim.AdamW(params, lr=cfg.lr_prompt, weight_decay=cfg.weight_decay)
 
-        order_rng = torch.Generator(device="cpu").manual_seed(cfg.seed + 3000 + task_id)
+        order_rng = torch.Generator(device="cpu").manual_seed(int(self.seed_manifest["model_init"]) + int(task_id))
         n = len(train_samples)
         last_loss = 0.0
         truncated_total = 0
@@ -117,17 +118,19 @@ class JCLRTrainer:
         task_id: int,
         val_samples: list[TrackBSample],
     ) -> dict[str, Any]:
-        """Measure held-out conditional regression MSE vs class mean on current-task val."""
-        if not val_samples:
-            return {"val_samples": 0}
+        """Measure held-out conditional MSE and T1-projection diagnostics on clean current-task val."""
+        clean_val = [s for s in val_samples if s.is_clean_val]
+        if not clean_val:
+            return {"val_samples": 0, "raw_val_samples": len(val_samples)}
         val_pairs = self.model.extractor.extract_paired(
-            val_samples,
+            clean_val,
             route_id=task_id,
             prompt_pool=self.model.prompt_pool,
             max_seq_len=self.config.max_seq_len,
             batch_size=self.config.eval_batch_size,
             device=self.model.device,
         )
+        proj_diag = self.model.projection.diagnose(val_pairs.q, val_pairs.z)
         a_val = self.model.projection.transform_q(val_pairs.q)
         b_val = self.model.projection.transform_z(val_pairs.z)
         cond_errs: list[float] = []
@@ -139,11 +142,66 @@ class JCLRTrainer:
             b_cond = st.mu_b + (a_val[idx] - st.mu_a) @ st.b_reg.T
             cond_errs.append(float(((b_val[idx] - b_cond) ** 2).mean().item()))
             mean_errs.append(float(((b_val[idx] - b_mean) ** 2).mean().item()))
+        self.model.eval()
+        val_lz = self.model.classifier(b_val.to(self.model.device)).cpu()
+        val_lq = self.model.router(a_val.to(self.model.device)).cpu()
+        pred_cls = [self.model.classifier.seen_ids[int(s.item())] for s in val_lz.argmax(dim=-1)]
+        pred_rt = [self.model.router.seen_ids[int(s.item())] for s in val_lq.argmax(dim=-1)]
+        cls_acc = float(sum(p == int(y.item()) for p, y in zip(pred_cls, val_pairs.y)) / val_pairs.y.size(0))
+        rt_acc = float(sum(p == int(task_id) for p in pred_rt) / val_pairs.y.size(0))
         return {
-            "val_samples": len(val_samples),
+            "val_samples": len(clean_val),
+            "raw_val_samples": len(val_samples),
             "val_mean_only_mse": float(sum(mean_errs) / max(1, len(mean_errs))),
             "val_conditional_mse": float(sum(cond_errs) / max(1, len(cond_errs))),
+            "val_classifier_acc": cls_acc,
+            "val_router_acc": rt_acc,
+            "projection_diag": proj_diag,
         }
+
+    def _fit_analytic_ridge_from_bank(self, ridge_alpha: float) -> dict[str, float]:
+        """C8 closed-form Ridge router + classifier solved from aggregate bank moments only."""
+        seen_cids = self.model.classifier.seen_ids
+        seen_rids = self.model.router.seen_ids
+        pz = self.model.classifier.in_dim
+        pq = self.model.router.in_dim
+
+        # Solve classifier B [pz+1, C] from X_aug^T X_aug = sum_c ((N_c-1)K_bb_c + N_c m_c m_c^T) + alpha*I
+        g_z = torch.zeros(pz + 1, pz + 1, dtype=torch.float64)
+        g_z[:pz, :pz] = float(ridge_alpha) * torch.eye(pz, dtype=torch.float64)
+        rhs_z = torch.zeros(pz + 1, len(seen_cids), dtype=torch.float64)
+        for slot, cid in enumerate(seen_cids):
+            st = self.bank.get(cid)
+            n_c = float(max(1, st.n_samples))
+            mu = st.mu_b.double()
+            g_z[:pz, :pz] += max(0.0, n_c - 1.0) * st.k_bb_eff.double() + n_c * torch.outer(mu, mu)
+            g_z[:pz, pz] += n_c * mu
+            g_z[pz, :pz] += n_c * mu
+            g_z[pz, pz] += n_c
+            rhs_z[:pz, slot] = n_c * mu
+            rhs_z[pz, slot] = n_c
+        sol_z = torch.linalg.solve(g_z, rhs_z)
+        self.model.classifier.set_analytic_solution(sol_z[:pz].T.float(), sol_z[pz].float())
+
+        # Solve router from aggregated route moments
+        g_q = torch.zeros(pq + 1, pq + 1, dtype=torch.float64)
+        g_q[:pq, :pq] = float(ridge_alpha) * torch.eye(pq, dtype=torch.float64)
+        rhs_q = torch.zeros(pq + 1, len(seen_rids), dtype=torch.float64)
+        rid_to_slot = {rid: idx for idx, rid in enumerate(seen_rids)}
+        for cid in seen_cids:
+            st = self.bank.get(cid)
+            n_c = float(max(1, st.n_samples))
+            mu = st.mu_a.double()
+            g_q[:pq, :pq] += max(0.0, n_c - 1.0) * st.k_aa_eff.double() + n_c * torch.outer(mu, mu)
+            g_q[:pq, pq] += n_c * mu
+            g_q[pq, :pq] += n_c * mu
+            g_q[pq, pq] += n_c
+            rslot = rid_to_slot[int(st.route_id)]
+            rhs_q[:pq, rslot] += n_c * mu
+            rhs_q[pq, rslot] += n_c
+        sol_q = torch.linalg.solve(g_q, rhs_q)
+        self.model.router.set_analytic_solution(sol_q[:pq].T.float(), sol_q[pq].float())
+        return {"align_total": 0.0, "align_ce_z": 0.0, "align_ce_q": 0.0, "align_js": 0.0, "analytic_ridge": 1.0}
 
     def _align_heads(
         self,
@@ -156,6 +214,9 @@ class JCLRTrainer:
     ) -> dict[str, float]:
         """Stage 4: train router gq and classifier gz jointly with real current + synthetic old features."""
         cfg = self.config
+        if cfg.replay_mode == "analytic_ridge":
+            self.model.prompt_pool.freeze_all()
+            return self._fit_analytic_ridge_from_bank(cfg.ridge_alpha)
         device = self.model.device
         self.model.prompt_pool.freeze_all()
         self.model.router.set_old_trainable(True)
@@ -253,17 +314,27 @@ class JCLRTrainer:
 
     @torch.no_grad()
     def _evaluate_seen_tasks(self, stage_t: int) -> dict[str, Any]:
-        """Stage 5: read-only evaluation across tasks 0..stage_t without mutating state or RNG."""
+        """Stage 5: read-only evaluation across tasks 0..stage_t under immutable protocol masks."""
         self.model.eval()
         device = self.model.device
-        task_accs: dict[int, float] = {}
-        task_counts: dict[int, int] = {}
+        active_proto = "clean_marked_test" if self.config.clean_eval_only else self.config.eval_protocol
+        proto_task_accs: dict[str, dict[int, float]] = {
+            "wave_compatible_raw": {},
+            "clean_marked_test": {},
+            "entity_pair_overlap_diagnostic": {},
+        }
+        proto_task_counts: dict[str, dict[int, int]] = {
+            "wave_compatible_raw": {},
+            "clean_marked_test": {},
+            "entity_pair_overlap_diagnostic": {},
+        }
         all_logits_z: list[torch.Tensor] = []
         all_logits_q: list[torch.Tensor] = []
         all_y_slots: list[torch.Tensor] = []
+        all_active_masks: list[torch.Tensor] = []
         route_hits = 0
         oracle_hits = 0
-        tot_samples = 0
+        tot_active = 0
 
         A = build_route_incidence_matrix(
             self.model.classifier.seen_ids,
@@ -273,30 +344,54 @@ class JCLRTrainer:
         )
 
         for j in range(stage_t + 1):
-            te_samples = self.stream.get_eval_test_split(j, clean_only=self.config.clean_eval_only)
-            correct_j = 0
+            te_samples = self.stream.get_eval_test_split(j, eval_protocol="wave_compatible_raw")
+            cls_hits_j: list[bool] = []
+            rt_hits_j: list[bool] = []
+            ora_hits_j: list[bool] = []
             for st in range(0, len(te_samples), int(self.config.eval_batch_size)):
                 chunk = te_samples[st : st + int(self.config.eval_batch_size)]
                 batch = self.model.extractor.collate(chunk, max_seq_len=self.config.max_seq_len, device=device)
                 pred_out = self.model.predict_cil(batch)
                 ora_out = self.model.oracle_predict(batch, batch["task_ids"])
 
-                correct_j += int((pred_out["pred_classes"] == batch["labels"]).sum().item())
-                route_hits += int((pred_out["pred_routes"] == batch["task_ids"]).sum().item())
-                oracle_hits += int((ora_out["pred_classes"] == batch["labels"]).sum().item())
-                tot_samples += len(chunk)
+                cls_ok = (pred_out["pred_classes"] == batch["labels"]).cpu()
+                rt_ok = (pred_out["pred_routes"] == batch["task_ids"]).cpu()
+                ora_ok = (ora_out["pred_classes"] == batch["labels"]).cpu()
+                cls_hits_j.extend(bool(x) for x in cls_ok.tolist())
+                rt_hits_j.extend(bool(x) for x in rt_ok.tolist())
+                ora_hits_j.extend(bool(x) for x in ora_ok.tolist())
+
+                mask_raw = [True] * len(chunk)
+                mask_cm = [s.is_clean_test for s in chunk]
+                mask_ep = [s.is_entity_pair_clean for s in chunk]
+                act_m = mask_cm if active_proto == "clean_marked_test" else (mask_ep if active_proto == "entity_pair_overlap_diagnostic" else mask_raw)
 
                 all_logits_z.append(pred_out["logits_z"].cpu())
                 all_logits_q.append(pred_out["logits_q"].cpu())
                 all_y_slots.append(self.model.classifier.class_ids_to_slots(batch["labels"]).cpu())
+                all_active_masks.append(torch.tensor(act_m, dtype=torch.bool))
 
-            task_counts[j] = len(te_samples)
-            task_accs[j] = float(correct_j / max(1, len(te_samples)))
+            for proto_name, mask_fn in (
+                ("wave_compatible_raw", lambda s: True),
+                ("clean_marked_test", lambda s: s.is_clean_test),
+                ("entity_pair_overlap_diagnostic", lambda s: s.is_entity_pair_clean),
+            ):
+                idxs = [idx for idx, s in enumerate(te_samples) if mask_fn(s)]
+                proto_task_counts[proto_name][j] = len(idxs)
+                proto_task_accs[proto_name][j] = float(sum(cls_hits_j[i] for i in idxs) / max(1, len(idxs)))
+                if proto_name == active_proto:
+                    route_hits += sum(rt_hits_j[i] for i in idxs)
+                    oracle_hits += sum(ora_hits_j[i] for i in idxs)
+                    tot_active += len(idxs)
 
+        task_accs = proto_task_accs[active_proto]
+        task_counts = proto_task_counts[active_proto]
         self.metrics.record_stage(stage_t, task_accs, task_counts)
-        cat_lz = torch.cat(all_logits_z, dim=0)
-        cat_lq = torch.cat(all_logits_q, dim=0)
-        cat_y = torch.cat(all_y_slots, dim=0)
+
+        act_mask_cat = torch.cat(all_active_masks, dim=0)
+        cat_lz = torch.cat(all_logits_z, dim=0)[act_mask_cat]
+        cat_lq = torch.cat(all_logits_q, dim=0)[act_mask_cat]
+        cat_y = torch.cat(all_y_slots, dim=0)[act_mask_cat]
         cal = compute_classification_calibration(cat_lz, cat_y, n_bins=10)
 
         eval_js = 0.0
@@ -305,12 +400,18 @@ class JCLRTrainer:
             js_calc = RoutingClassifierAlignmentLoss(alpha=0.0, beta=0.0, gamma=1.0)
             eval_js = float(js_calc(cat_lz, cat_lq, cat_y, dummy_r, A).js_loss.item())
 
-        route_acc = float(route_hits / max(1, tot_samples))
-        oracle_acc = float(oracle_hits / max(1, tot_samples))
+        route_acc = float(route_hits / max(1, tot_active))
+        oracle_acc = float(oracle_hits / max(1, tot_active))
         w_norms = self.model.classifier.all_weights().detach().cpu().norm(dim=-1)
+        proto_macros = {
+            p: float(sum(proto_task_accs[p].values()) / max(1, len(proto_task_accs[p])))
+            for p in proto_task_accs
+        }
         return {
+            "active_eval_protocol": active_proto,
             "task_accs": task_accs,
             "task_counts": task_counts,
+            "protocol_macros": proto_macros,
             "route_accuracy": route_acc,
             "oracle_route_accuracy": oracle_acc,
             "oracle_route_gap": float(oracle_acc - cal["accuracy"]),
@@ -456,6 +557,7 @@ class JCLRTrainer:
 
         out = {
             "variant": self.config.variant,
+            "seed_manifest": self.seed_manifest,
             "metrics_summary": self.metrics.summary(),
             "memory_bytes": self.bank.byte_accounting(),
             "stages": self.stage_records,

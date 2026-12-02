@@ -14,16 +14,19 @@ from src.dynatree_cre.jclr.trainer import JCLRConfig, JCLRTrainer
 def test_i01_u17_u18_tiny_3task_pipeline_resume_and_controls(tmp_path: Path) -> None:
     stream = build_synthetic_track_b_stream(num_tasks=3, rels_per_task=2, train_per_rel=6, val_per_rel=2, test_per_rel=3)
 
-    # Verify C0, C1, C2, C3, C4, C5, C6 all run cleanly end-to-end on tiny 3-task CPU fixture
+    # Verify C0..C9 all run cleanly end-to-end on tiny 3-task CPU fixture
     results = {}
-    for variant, replay_mode, gamma in (
-        ("C0", "none", 0.0),
-        ("C1", "independent_marginal", 0.0),
-        ("C2", "independent_marginal", 0.1),
-        ("C3", "paired_conditional", 0.0),
-        ("C4", "paired_conditional", 0.1),
-        ("C5", "shuffled_within_class", 0.1),
-        ("C6", "shuffled_within_class", 0.0),
+    for variant, replay_mode, gamma, head_type in (
+        ("C0", "none", 0.0, "cosine"),
+        ("C1", "independent_marginal", 0.0, "cosine"),
+        ("C2", "independent_marginal", 0.1, "cosine"),
+        ("C3", "paired_conditional", 0.0, "cosine"),
+        ("C4", "paired_conditional", 0.1, "cosine"),
+        ("C5", "shuffled_within_class", 0.1, "cosine"),
+        ("C6", "shuffled_within_class", 0.0, "cosine"),
+        ("C7", "independent_diag", 0.1, "cosine"),
+        ("C8", "analytic_ridge", 0.0, "linear"),
+        ("C9", "task_pooled_independent", 0.1, "cosine"),
     ):
         cfg = JCLRConfig(
             variant=variant,
@@ -34,6 +37,7 @@ def test_i01_u17_u18_tiny_3task_pipeline_resume_and_controls(tmp_path: Path) -> 
             max_seq_len=32,
             replay_mode=replay_mode,
             gamma=gamma,
+            head_type=head_type,
             epochs_prompt=2,
             epochs_align=3,
             batch_size=4,
@@ -50,6 +54,13 @@ def test_i01_u17_u18_tiny_3task_pipeline_resume_and_controls(tmp_path: Path) -> 
         assert res["metrics_summary"]["accuracy_matrix"][0][2] is None
         assert res["transient_buffers_cleared"] is True
         assert trainer.last_extracted_pairs is None  # U17 buffer cleanup
+        assert "seed_manifest" in res
+        assert "projection_diag" in res["stages"][0]["dev_conditional"]
+        assert set(res["stages"][-1]["eval_stats"]["protocol_macros"].keys()) == {
+            "wave_compatible_raw",
+            "clean_marked_test",
+            "entity_pair_overlap_diagnostic",
+        }
 
         # Verify byte accounting reported cleanly
         assert "memory_bytes" in res

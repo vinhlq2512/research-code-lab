@@ -28,13 +28,14 @@ class JCLRConfig:
     projection_mode: str = "fixed_t1_pca"  # fixed_t1_pca | orthonormal_random | identity
     projection_seed: int = 2021
     prompt_length: int = 8
-    max_seq_len: int = 128
+    max_seq_len: int = 256
     estimator: str = "joint_shrinkage"  # joint_shrinkage | ledoit_wolf
     shrinkage: float = 0.1
     eps: float = 1e-6
     n1_prior_var: float = 1e-2
-    replay_mode: str = "paired_conditional"  # none | paired_conditional | independent_marginal | shuffled_within_class
+    replay_mode: str = "paired_conditional"  # none | paired_conditional | independent_marginal | shuffled_within_class | independent_diag | task_pooled_independent | analytic_ridge
     samples_per_old_class: int = 100
+    ridge_alpha: float = 1.0
     alpha: float = 1.0
     beta: float = 1.0
     gamma: float = 0.1
@@ -57,19 +58,33 @@ class JCLRConfig:
     seed: int = 2021
     subset_seed: int | None = None
     train_shot: int | str = "full"
+    tacred_test_protocol: str = "wave_cap41"  # wave_cap41 | corrected_cap40
+    eval_protocol: str = "clean_marked_test"  # clean_marked_test | wave_compatible_raw | entity_pair_overlap_diagnostic
     device: str = "cpu"
     data_file: str = ""
     relation_file: str = ""
     num_tasks: int = 10
-    clean_eval_only: bool = False
+    clean_eval_only: bool = True
 
     def validate(self) -> None:
         if self.projection_mode not in ("fixed_t1_pca", "orthonormal_random", "identity"):
             raise ValueError(f"Unsupported projection_mode: {self.projection_mode}")
         if self.estimator not in ("joint_shrinkage", "ledoit_wolf"):
             raise ValueError(f"Unsupported estimator: {self.estimator}")
-        if self.replay_mode not in ("none", "paired_conditional", "independent_marginal", "shuffled_within_class"):
+        if self.replay_mode not in (
+            "none",
+            "paired_conditional",
+            "independent_marginal",
+            "shuffled_within_class",
+            "independent_diag",
+            "task_pooled_independent",
+            "analytic_ridge",
+        ):
             raise ValueError(f"Unsupported replay_mode: {self.replay_mode}")
+        if self.tacred_test_protocol not in ("wave_cap41", "corrected_cap40"):
+            raise ValueError(f"Unsupported tacred_test_protocol: {self.tacred_test_protocol}")
+        if self.eval_protocol not in ("clean_marked_test", "wave_compatible_raw", "entity_pair_overlap_diagnostic"):
+            raise ValueError(f"Unsupported eval_protocol: {self.eval_protocol}")
         if self.head_type not in ("cosine", "linear"):
             raise ValueError(f"Unsupported head_type: {self.head_type}")
         if self.precision not in ("fp32", "fp16"):
@@ -329,6 +344,23 @@ class ExpandableHead(nn.Module):
         if not parts:
             return torch.empty(0, self.in_dim, device=self.old_weights.device)
         return torch.cat(parts, dim=0)
+
+    @torch.no_grad()
+    def set_analytic_solution(self, weights: torch.Tensor, bias: torch.Tensor) -> None:
+        """Load closed-form Ridge weights [seen, in_dim] & bias [seen] across old/current slices."""
+        n_old = self.old_weights.size(0)
+        n_cur = self.current_weights.size(0)
+        if weights.shape != (n_old + n_cur, self.in_dim) or bias.shape != (n_old + n_cur,):
+            raise ValueError(f"Analytic shape mismatch: expected ({n_old + n_cur}, {self.in_dim}), got {tuple(weights.shape)}.")
+        dev = self.current_weights.device
+        w = weights.to(device=dev, dtype=self.current_weights.dtype)
+        b = bias.to(device=dev, dtype=self.current_bias.dtype)
+        if n_old > 0:
+            self.old_weights.copy_(w[:n_old])
+            self.old_bias.copy_(b[:n_old])
+        if n_cur > 0:
+            self.current_weights.copy_(w[n_old:])
+            self.current_bias.copy_(b[n_old:])
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         w = self.all_weights()

@@ -1,0 +1,21 @@
+# JCLR-CRE — Isolated Track B Experiment Registry
+
+- **Machine-readable registry:** [experiments/jclr_registry.yaml](../../../experiments/jclr_registry.yaml)
+- **Track A preservation:** [experiments/registry.yaml](../../../experiments/registry.yaml) (`E001–E018`, `M9.0–M9.8`) remains **100% untouched**.
+- **Locked Seeds (`ADR-004`):** Dev `2021`; Final Evaluation `[2121, 2221, 2321, 2421, 2521]`.
+
+| ID | Variant / Smoke | Generator / Solver | Coupled JS ($\gamma$) | Sequence Len | Config YAML | Execution Status |
+|---|---|---|---|---:|---|---|
+| **`JCLR-I01`** | 3-task CPU synthetic | `C0–C9` | Mix | `32` | `test_resume.py` fixture | `PASS` (offline CPU) |
+| **`JCLR-I02`** | FewRel 100-shot `T1/T2` real smoke | `paired_conditional` | `0.1` | `256` | `jclr_c4_fewrel_100shot_seed2021.yaml` | `PENDING_COLAB_GPU` |
+| **`JCLR-I03`** | Colab T4 VRAM/wall-time smoke | `paired_conditional` | `0.1` | `256` | `jclr_c4_fewrel_100shot_seed2021.yaml` | `PENDING_COLAB_GPU` |
+| **`JCLR-C0`** | No replay | `none` | `0.0` | `256` | `jclr_c0_fewrel_10task_seed2021.yaml` | `CONFIG_READY` (`NOT RUN`) |
+| **`JCLR-C1`** | Independent marginal | `independent_marginal` | `0.0` | `256` | `jclr_c1_fewrel_10task_seed2021.yaml` | `CONFIG_READY` (`NOT RUN`) |
+| **`JCLR-C2`** | Independent marginal + JS | `independent_marginal` | `0.1` | `256` | `jclr_c2_fewrel_10task_seed2021.yaml` | `CONFIG_READY` (`NOT RUN`) |
+| **`JCLR-C3`** | Paired conditional null | `paired_conditional` | `0.0` | `256` | `jclr_c3_fewrel_10task_seed2021.yaml` | `CONFIG_READY` (`NOT RUN`) |
+| **`JCLR-C4`** | **Primary JCLR-CRE** | `paired_conditional` | **`0.1`** | `256` | `jclr_c4_fewrel_10task_seed2021.yaml` | `CONFIG_READY` (`NOT RUN`) |
+| **`JCLR-C5`** | Shuffled within class + JS | `shuffled_within_class` | `0.1` | `256` | `jclr_c5_fewrel_10task_seed2021.yaml` | `CONFIG_READY` (`NOT RUN`) |
+| **`JCLR-C6`** | Shuffled within class null | `shuffled_within_class` | `0.0` | `256` | `jclr_c6_fewrel_10task_seed2021.yaml` | `CONFIG_READY` (`NOT RUN`) |
+| **`JCLR-C7`** | Diagonal Gaussian control | `independent_diag` | `0.1` | `256` | `jclr_c7_fewrel_10task_seed2021.yaml` | `CONFIG_READY` (`NOT RUN`) |
+| **`JCLR-C8`** | Closed-form Ridge analytic | `analytic_ridge` | N/A | `256` | `jclr_c8_fewrel_10task_seed2021.yaml` | `CONFIG_READY` (`NOT RUN`) |
+| **`JCLR-C9`** | Task-pooled independent cov | `task_pooled_independent` | `0.1` | `256` | `jclr_c9_fewrel_10task_seed2021.yaml` | `CONFIG_READY` (`NOT RUN`) |

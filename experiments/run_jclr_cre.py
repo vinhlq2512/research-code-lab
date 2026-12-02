@@ -26,7 +26,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--device", type=str, default=None, help="Override device (cpu, cuda).")
     parser.add_argument("--seed", type=int, default=None, help="Override random seed.")
     parser.add_argument("--train-shot", type=str, default=None, help="Override train shot ('full' or int).")
-    parser.add_argument("--replay-mode", type=str, default=None, help="Override replay_mode (C0-C6).")
+    parser.add_argument("--replay-mode", type=str, default=None, help="Override replay_mode (C0-C9).")
+    parser.add_argument("--eval-protocol", type=str, default=None, help="clean_marked_test | wave_compatible_raw | entity_pair_overlap_diagnostic.")
     parser.add_argument("--gamma", type=float, default=None, help="Override JS loss weight gamma.")
     parser.add_argument("--max-tasks", type=int, default=None, help="Optional cap on tasks (e.g. 2 or 3 for smoke).")
     parser.add_argument("--backbone-revision", type=str, default=None, help="Pinned HF model revision.")
@@ -66,6 +67,9 @@ def main() -> None:
         cfg.train_shot = "full" if s == "full" else int(s)
     if args.replay_mode is not None:
         cfg.replay_mode = args.replay_mode
+    if args.eval_protocol is not None:
+        cfg.eval_protocol = args.eval_protocol
+        cfg.clean_eval_only = (args.eval_protocol == "clean_marked_test")
     if args.gamma is not None:
         cfg.gamma = float(args.gamma)
     if args.backbone_revision is not None:
@@ -92,6 +96,7 @@ def main() -> None:
         train_shot=cfg.train_shot,
         seed=cfg.seed,
         subset_seed=cfg.subset_seed,
+        tacred_test_protocol=cfg.tacred_test_protocol,
     )
     if args.max_tasks is not None:
         stream = _truncate_stream(stream, int(args.max_tasks))

@@ -3,10 +3,12 @@
 - **Repository root:** `/Users/vinhlq2512/code/research-code-lab`
 - **Inspected commit:** `d4f7bee9fa8e46f4a036535d519545b8ffb947aa` (branch `feat/dynatree-cre`, preserving uncommitted M9.8 docs: `docs/research/m9/M9_8_COMBINATION.md`, `experiments/registry.yaml`, `workflow/EXPERIMENT_REGISTRY.md`, `workflow/STATUS.md`).
 - **Environment:** Python 3.11 (`.venv/bin/python`), PyTorch, HuggingFace `transformers`, `pytest`, `numpy`, `scipy`, `scikit-learn`. Local macOS host has no NVIDIA T4; all benchmark GPU runs follow `Colab-Only` policy.
-- **Missing required reference documents (Explicit Blockers):**
-  1. `CRE_10_Task_Statistics_Latent_Replay_Research.md` — **MISSING** from repo and local workspaces (`§1.5, §2.4, §3, §4.1, §5, §6` unverified against primary brief text).
-  2. `Task-Agnostic Inference Routing.txt` — **MISSING** as standalone `.txt`; closest verified local spec is [RD-008-task-agnostic-hierarchical-soft-routing.md](../decisions/RD-008-task-agnostic-hierarchical-soft-routing.md) and `src/dynatree_cre/{router,prompt_bank,tree}.py`.
-  3. `vibe-research-workflow` skill — **MISSING** in `.agents/skills/`; active repo conventions come from [AGENTS.md](../../../AGENTS.md), [workflow/STATUS.md](../../../workflow/STATUS.md), and `docs/research/`.
+- **Reference Documents (`ADR-001` Resolved via Owner Decision Option 2, `2026-12-02`):**
+  1. [JCLR_CRE_Implementation_Agent_Prompt.md](./JCLR_CRE_Implementation_Agent_Prompt.md) — extracted verbatim (`40,341` chars) from session Master Prompt.
+  2. [CRE_10_Task_Statistics_Latent_Replay_Research.md](./references/CRE_10_Task_Statistics_Latent_Replay_Research.md) — synthesized replacement backed by verified local WAVE-CRE code (`5273b70`) and primary-source searches (`WAVE++`, `HiDe-Prompt`, `SLCA`, `EoE`, `AGR`, `FeCAM`, `AdaGauss`).
+  3. [Task-Agnostic Inference Routing.txt](./references/Task-Agnostic%20Inference%20Routing.txt) — reconstructed replacement context from verified local DynaTree-CRE specs (`RD-008`, `METHOD_SPEC.md`, `MATHEMATICAL_FORMULATION.md`, `M9_8_COMBINATION.md`).
+  4. `vibe-research-workflow` skill — **MISSING** in `.agents/skills/`; active repo conventions come from [AGENTS.md](../../../AGENTS.md), [workflow/STATUS.md](../../../workflow/STATUS.md), and `docs/research/`.
+  5. Detailed external novelty checks tracked in [LITERATURE_NOVELTY_MATRIX.md](./LITERATURE_NOVELTY_MATRIX.md).
 
 ---
 

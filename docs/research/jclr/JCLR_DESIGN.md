@@ -1,13 +1,13 @@
 # JCLR-CRE — Method Architecture & Mathematical Contract (Phase 0 Draft)
 
-- **Mapping rule:** Integrated inside the existing repository under `src/dynatree_cre/jclr/` (zero parallel top-level frameworks; directly reuses `StableQueryEncoder` and `HierarchicalPromptBank` / flat prompt mode from `src/dynatree_cre/`).
-- **Deviation notice:** Primary spec `CRE_10_Task_Statistics_Latent_Replay_Research.md` is not present locally; equations below encode the Phase 0 engineering specification from the Master Prompt and must be re-verified once the spec file is supplied.
+- **Mapping rule:** Integrated inside the existing repository under `src/dynatree_cre/jclr/` (zero parallel top-level frameworks; directly reuses `StableQueryEncoder` and flat prompt/expandable classifier patterns from `src/dynatree_cre/`).
+- **Spec status:** Reconciled against replacement primary-source specs in [CRE_10_Task_Statistics_Latent_Replay_Research.md](./references/CRE_10_Task_Statistics_Latent_Replay_Research.md) and [Task-Agnostic Inference Routing.txt](./references/Task-Agnostic%20Inference%20Routing.txt) (`ADR-001`, `2026-12-02`).
 
 ---
 
 ## 1. MVP Architecture & Tensor Shapes
 
-For an input sequence $x$ with entity markers `[E1]..[/E1]` and `[E2]..[/E2]`:
+For an input sequence $x$ with entity markers `[E1]..[/E1]` and `[E2]..[/E2]` (Track B `max_seq_len = 256` per `ADR-003`):
 
 | Component | Module / Symbol | Exact Shape / Behavior | Mutability / Mode |
 |---|---|---|---|

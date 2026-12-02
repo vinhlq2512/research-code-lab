@@ -8,13 +8,14 @@ pz: 64
 projection_mode: fixed_t1_pca
 projection_seed: 2021
 prompt_length: 8
-max_seq_len: 128
+max_seq_len: 256
 estimator: joint_shrinkage
 shrinkage: 0.1
 eps: 1.0e-06
 n1_prior_var: 0.01
 replay_mode: none
 samples_per_old_class: 100
+ridge_alpha: 1.0
 alpha: 1.0
 beta: 1.0
 gamma: 0.0
@@ -37,8 +38,10 @@ precision: fp16
 seed: 2021
 subset_seed: null
 train_shot: full
+tacred_test_protocol: wave_cap41
+eval_protocol: clean_marked_test
 device: cuda
 data_file: paper-reproductions/WAVE-CRE/datasets/data_with_marker.json
 relation_file: paper-reproductions/WAVE-CRE/datasets/id2rel.json
 num_tasks: 10
-clean_eval_only: false
+clean_eval_only: true

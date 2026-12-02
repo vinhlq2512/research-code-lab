@@ -118,6 +118,45 @@ class FrozenProjection:
         uz = self.uz.to(device=z.device, dtype=z.dtype)
         return (z - mz) @ uz
 
+    @torch.no_grad()
+    def diagnose(self, q: torch.Tensor, z: torch.Tensor) -> dict[str, float]:
+        """Measure projection variance retention, reconstruction MSE, and effective rank."""
+        if not self.frozen:
+            raise RuntimeError("Projection must be frozen before diagnose.")
+        qf = q.detach().cpu().double() - self.mq0.double()
+        zf = z.detach().cpu().double() - self.mz0.double()
+        uq = self.uq.double()
+        uz = self.uz.double()
+        a = qf @ uq
+        b = zf @ uz
+        q_hat = a @ uq.T
+        z_hat = b @ uz.T
+
+        def _metrics(orig: torch.Tensor, rec: torch.Tensor, proj: torch.Tensor) -> tuple[float, float, float]:
+            tot_var = float((orig ** 2).sum().item())
+            rec_var = float((rec ** 2).sum().item())
+            evr = float(min(1.0, rec_var / max(tot_var, 1e-12)))
+            mse = float(((orig - rec) ** 2).mean().item())
+            if proj.size(0) >= 2:
+                sv = torch.linalg.svdvals(proj - proj.mean(dim=0))
+                p = (sv ** 2) / (sv ** 2).sum().clamp_min(1e-12)
+                p = p[p > 1e-12]
+                erank = float(torch.exp(-(p * p.log()).sum()).item())
+            else:
+                erank = 1.0
+            return evr, mse, erank
+
+        evr_q, mse_q, rank_q = _metrics(qf, q_hat, a)
+        evr_z, mse_z, rank_z = _metrics(zf, z_hat, b)
+        return {
+            "explained_variance_ratio_q": evr_q,
+            "explained_variance_ratio_z": evr_z,
+            "reconstruction_mse_q": mse_q,
+            "reconstruction_mse_z": mse_z,
+            "effective_rank_q": rank_q,
+            "effective_rank_z": rank_z,
+        }
+
     def state_dict(self) -> dict[str, Any]:
         return {
             "dq": self.dq,

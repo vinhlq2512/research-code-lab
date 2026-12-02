@@ -1,4 +1,4 @@
-"""Conditional, independent-marginal, and within-class-shuffled latent samplers."""
+"""Conditional, independent-marginal, shuffled, diagonal, and task-pooled latent samplers."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from typing import Sequence
 import torch
 
 from src.dynatree_cre.jclr.memory import StatisticalMemoryBank
+from src.dynatree_cre.jclr.statistics import _ensure_pd
 
 
 @dataclass
@@ -21,10 +22,44 @@ class LatentReplayBatch:
 class ConditionalLatentSampler:
     """Samples (a, b, y, route) on CPU from saved per-class statistical summaries."""
 
-    MODES = ("paired_conditional", "independent_marginal", "shuffled_within_class")
+    MODES = (
+        "paired_conditional",
+        "independent_marginal",
+        "shuffled_within_class",
+        "independent_diag",
+        "task_pooled_independent",
+    )
 
     def __init__(self, bank: StatisticalMemoryBank) -> None:
         self.bank = bank
+        self._pooled_factors_cache: dict[tuple[int, tuple[int, ...]], tuple[torch.Tensor, torch.Tensor]] = {}
+
+    def _get_task_pooled_factors(self, route_id: int) -> tuple[torch.Tensor, torch.Tensor]:
+        member_ids = tuple(cid for cid in self.bank.seen_class_ids() if self.bank.get(cid).route_id == int(route_id))
+        key = (int(route_id), member_ids)
+        if key in self._pooled_factors_cache:
+            return self._pooled_factors_cache[key]
+
+        total_weight = 0.0
+        pooled_aa: torch.Tensor | None = None
+        pooled_bb: torch.Tensor | None = None
+        for cid in member_ids:
+            st = self.bank.get(cid)
+            w = float(max(1, st.n_samples))
+            aa = st.k_aa_eff.double()
+            bb = st.k_bb_eff.double()
+            pooled_aa = (w * aa) if pooled_aa is None else (pooled_aa + w * aa)
+            pooled_bb = (w * bb) if pooled_bb is None else (pooled_bb + w * bb)
+            total_weight += w
+
+        assert pooled_aa is not None and pooled_bb is not None
+        pooled_aa = pooled_aa / max(total_weight, 1.0)
+        pooled_bb = pooled_bb / max(total_weight, 1.0)
+        _, la_pool, _, _ = _ensure_pd(pooled_aa, min_floor=1e-6)
+        _, lb_pool, _, _ = _ensure_pd(pooled_bb, min_floor=1e-6)
+        factors = (la_pool.float(), lb_pool.float())
+        self._pooled_factors_cache[key] = factors
+        return factors
 
     @torch.no_grad()
     def sample_conditional_b(
@@ -64,14 +99,24 @@ class ConditionalLatentSampler:
             eps_a = torch.randn((n_per_class, st.pq), generator=generator, dtype=torch.float32)
             eps_b = torch.randn((n_per_class, st.pz), generator=generator, dtype=torch.float32)
 
-            a_c = st.mu_a.unsqueeze(0) + eps_a @ st.la.T
-            if mode == "independent_marginal":
-                b_c = st.mu_b.unsqueeze(0) + eps_b @ st.l_bb.T
+            if mode == "independent_diag":
+                std_a = torch.sqrt(torch.diagonal(st.k_aa_eff).clamp_min(1e-8))
+                std_b = torch.sqrt(torch.diagonal(st.k_bb_eff).clamp_min(1e-8))
+                a_c = st.mu_a.unsqueeze(0) + eps_a * std_a.unsqueeze(0)
+                b_c = st.mu_b.unsqueeze(0) + eps_b * std_b.unsqueeze(0)
+            elif mode == "task_pooled_independent":
+                la_pool, lb_pool = self._get_task_pooled_factors(st.route_id)
+                a_c = st.mu_a.unsqueeze(0) + eps_a @ la_pool.T
+                b_c = st.mu_b.unsqueeze(0) + eps_b @ lb_pool.T
             else:
-                b_c = st.mu_b.unsqueeze(0) + (a_c - st.mu_a.unsqueeze(0)) @ st.b_reg.T + eps_b @ st.lr.T
-                if mode == "shuffled_within_class":
-                    perm = torch.randperm(n_per_class, generator=shuffle_generator)
-                    b_c = b_c[perm]
+                a_c = st.mu_a.unsqueeze(0) + eps_a @ st.la.T
+                if mode == "independent_marginal":
+                    b_c = st.mu_b.unsqueeze(0) + eps_b @ st.l_bb.T
+                else:
+                    b_c = st.mu_b.unsqueeze(0) + (a_c - st.mu_a.unsqueeze(0)) @ st.b_reg.T + eps_b @ st.lr.T
+                    if mode == "shuffled_within_class":
+                        perm = torch.randperm(n_per_class, generator=shuffle_generator)
+                        b_c = b_c[perm]
 
             a_parts.append(a_c)
             b_parts.append(b_c)

@@ -1,13 +1,13 @@
 # JCLR-CRE — Controlled Experiment Plan (`C0–C9` & Stage Gates)
 
-- **Benchmark Family:** `Track B (10-task)` (`FewRel 10×8=80`, `TACRED 10×4=40 positive`), strictly isolated from `Track A`.
-- **Execution Gate:** All real-data GPU runs require prior completion of Gate 0 (`U01–U20`, `I01`), researcher approval of missing reading / protocol deviations (`JCLR_DECISIONS.md`), `I02` real `T1/T2` smoke, and `I03` Colab T4 smoke.
+- **Benchmark Family:** `Track B (10-task)` (`FewRel 10×8=80`, `TACRED 10×4=40 positive`), strictly isolated from `Track A` and logged to [experiments/jclr_registry.yaml](../../../experiments/jclr_registry.yaml).
+- **Execution Gate:** All real-data GPU runs require prior completion of Gate 0 (`U01–U19`, `I01`, Track B manifest & leakage masks), `ADR-001..005` reconciliation ([JCLR_DECISIONS.md](./JCLR_DECISIONS.md)), `I02` real `T1/T2` FewRel capped-100-shot smoke (`seed=2021`), and `I03` Colab T4 smoke.
 
 ---
 
 ## 1. Controlled Comparator Matrix (`C0–C9`)
 
-All matched variants (`C0–C6`, `C7–C9`) share identical `seed`, split, frozen `bert-base-uncased` query representation, projected dimension `p_q = p_z` (`64` default, `128` ablation), flat prompt pool/training schedule, `epochs`, optimizer LR, batch size, replay count (`samples_per_old_class = 100` debug default), and global seen-relation CIL evaluation.
+All matched variants (`C0–C6`, `C7–C9`) share identical derived seed manifests, split, frozen `bert-base-uncased` (`max_seq_len = 256`, `rep_dim = 1536`), projected dimension `p_q = p_z` (`64` default, `128` / `orthonormal_random` / `identity` ablations), flat prompt pool/training schedule, `epochs`, optimizer LR, effective batch size, replay count (`samples_per_old_class = 100` debug default), and global seen-relation CIL evaluation across `clean_marked_test` (primary), `wave_compatible_raw` (secondary), and `entity_pair_overlap_diagnostic`.
 
 | ID | Generator | Coupled JS ($\gamma$) | Scientific Purpose & Pairwise Comparison |
 |---|---|---|---|
@@ -41,6 +41,6 @@ All matched variants (`C0–C6`, `C7–C9`) share identical `seed`, split, froze
    - Full frozen BERT + prompt + router + classifier on real `T1..T3` (Seed `2021`). Report `a_t`, `micro_t`, `R@K` / route accuracy, `oracle_route_gap`, route–classifier JS, ECE, NLL, weight norms, and Colab T4 peak reserved VRAM (`target < 14 GiB`, FP16).
    - **Gate:** `I02` & `I03` pass + clear paired mechanism evidence (`C4 > C2`, `C4 > C5`, `C4 > C3`). If `C4 == C5` or `C4 <= C2`, **reject `H1` for this config**.
 3. **Phase 3 — Full 10-Task Evaluation (Only after Phase 2 Pass + Authorization):**
-   - Order: `FewRel 100-shot` (`seed=2021` debug) $\rightarrow$ `FewRel Full (420/140/140)` $\rightarrow$ `TACRED Capped-100 / Full (<=320/<=41)` $\rightarrow$ `5` paired seeds (`[2021, 2121, 2221, 2321, 2421]`) reporting `mean`, `std`, paired deltas `C4-C2`, `C4-C5`, `C4-C3`, uncertainty intervals, and separate literature tables for $M_{\text{raw}}>0$ / external baselines.
+   - Order: `FewRel 100-shot` (`seed=2021` debug only) $\rightarrow$ `FewRel Full (420/140/140)` $\rightarrow$ `TACRED Capped-100 / Full (<=320 minus 10% val / cap-41)` $\rightarrow$ `5` locked evaluation seeds **`[2121, 2221, 2321, 2421, 2521]`** (kept strictly separate from debug seed `2021`) reporting `mean`, `std`, paired deltas `C4-C2`, `C4-C5`, `C4-C3`, uncertainty intervals, and separate literature tables for $M_{\text{raw}}>0$ / external baselines.
 4. **Phase 4 — Optional Hierarchical Tree / Transport Extension (Strictly Gated):**
    - Only after Phase 3 supports `C4`: integrate `DynaTree-CRE` hierarchy (`configs` preserved in separate track), and separately test affine transport `b' = M b + h` without conflating the two changes.

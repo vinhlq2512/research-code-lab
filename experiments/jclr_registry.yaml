@@ -1,0 +1,76 @@
+# Isolated JCLR-CRE Track B Experiment Registry (does NOT modify Track A experiments/registry.yaml)
+registry_version: jclr_track_b_v1
+created_at: "2026-12-02"
+track: track_b_10task
+protocol_manifest: docs/research/jclr/protocol_track_b_manifest.json
+seed_schedule:
+  dev_seed: 2021
+  eval_seeds: [2121, 2221, 2321, 2421, 2521]
+
+experiments:
+  JCLR-I01:
+    title: "3-task synthetic CPU end-to-end verification (C0-C9 + resume)"
+    status: verified_cpu
+    config: synthetic_tiny
+    scope: tests/dynatree_cre/jclr/test_resume.py
+
+  JCLR-I02:
+    title: "Real FewRel 100-shot T1/T2 mechanism verification (seed=2021)"
+    status: pending_colab_gpu
+    config: configs/jclr/track_b/jclr_c4_fewrel_100shot_seed2021.yaml
+    max_tasks: 2
+
+  JCLR-I03:
+    title: "Colab T4 hardware VRAM & latency smoke benchmark"
+    status: pending_colab_gpu
+    config: configs/jclr/track_b/jclr_c4_fewrel_100shot_seed2021.yaml
+
+  JCLR-C0:
+    title: "No replay control (gamma=0.0)"
+    status: config_ready
+    config: configs/jclr/track_b/jclr_c0_fewrel_10task_seed2021.yaml
+
+  JCLR-C1:
+    title: "Independent Gaussian matched marginals (gamma=0.0)"
+    status: config_ready
+    config: configs/jclr/track_b/jclr_c1_fewrel_10task_seed2021.yaml
+
+  JCLR-C2:
+    title: "Independent Gaussian matched marginals + Coupled JS (gamma=0.1)"
+    status: config_ready
+    config: configs/jclr/track_b/jclr_c2_fewrel_10task_seed2021.yaml
+
+  JCLR-C3:
+    title: "Paired conditional generator + Additive CE null (gamma=0.0)"
+    status: config_ready
+    config: configs/jclr/track_b/jclr_c3_fewrel_10task_seed2021.yaml
+
+  JCLR-C4:
+    title: "Primary JCLR-CRE: Paired conditional + Coupled JS (gamma=0.1)"
+    status: config_ready
+    config: configs/jclr/track_b/jclr_c4_fewrel_10task_seed2021.yaml
+
+  JCLR-C5:
+    title: "Within-class shuffled C4 draws + Coupled JS (gamma=0.1)"
+    status: config_ready
+    config: configs/jclr/track_b/jclr_c5_fewrel_10task_seed2021.yaml
+
+  JCLR-C6:
+    title: "Within-class shuffled C4 draws + Additive CE null (gamma=0.0)"
+    status: config_ready
+    config: configs/jclr/track_b/jclr_c6_fewrel_10task_seed2021.yaml
+
+  JCLR-C7:
+    title: "Diagonal Gaussian byte-efficiency control + Coupled JS (gamma=0.1)"
+    status: config_ready
+    config: configs/jclr/track_b/jclr_c7_fewrel_10task_seed2021.yaml
+
+  JCLR-C8:
+    title: "Closed-form Ridge analytic classifier from aggregate moments"
+    status: config_ready
+    config: configs/jclr/track_b/jclr_c8_fewrel_10task_seed2021.yaml
+
+  JCLR-C9:
+    title: "Task-pooled independent covariance control (WAVE++-inspired, gamma=0.1)"
+    status: config_ready
+    config: configs/jclr/track_b/jclr_c9_fewrel_10task_seed2021.yaml

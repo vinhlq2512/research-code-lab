@@ -110,3 +110,25 @@ def test_u07_u08_independent_and_shuffled_controls_preserve_marginals() -> None:
         cb_s = shuf_2.b[m].double() - shuf_2.b[m].double().mean(dim=0)
         kab_s = (ca_s.T @ cb_s) / (ca_s.size(0) - 1)
         assert float(kab_s.abs().max()) < 0.1
+
+
+def test_c7_c9_diagonal_and_task_pooled_controls() -> None:
+    from dataclasses import replace
+
+    bank, _, _ = _fit_synthetic_pair_bank(rho=0.75)
+    st0 = bank.get(0)
+    # Add second class on same route_id=0 for task-pooled check
+    bank2, _, _ = _fit_synthetic_pair_bank(rho=-0.50)
+    st1 = replace(bank2.get(0), class_id=1, route_id=0)
+    bank.insert(st1)
+    sampler = ConditionalLatentSampler(bank)
+
+    # C7 diagonal control: cross-cov = 0 and empirical diagonal variances match Kaa/Kbb diagonals
+    diag_batch = sampler.sample(class_ids=[0], n_per_class=40000, mode="independent_diag", generator=torch.Generator().manual_seed(11))
+    assert torch.allclose(diag_batch.a.double().var(dim=0, unbiased=True), torch.diagonal(st0.k_aa_eff.double()), atol=0.04)
+    assert torch.allclose(diag_batch.b.double().var(dim=0, unbiased=True), torch.diagonal(st0.k_bb_eff.double()), atol=0.04)
+
+    # C9 task-pooled independent control: uses pooled covariance across classes in route 0
+    pooled_batch = sampler.sample(class_ids=[0, 1], n_per_class=2000, mode="task_pooled_independent", generator=torch.Generator().manual_seed(12))
+    assert pooled_batch.a.shape == (4000, st0.pq)
+    assert pooled_batch.b.shape == (4000, st0.pz)

@@ -50,12 +50,20 @@ class StatisticalMemoryBank:
         allocated = 0
         info_joint = 0
         info_indep = 0
+        info_diag = 0
+        seen_routes: dict[int, tuple[int, int]] = {}
         for st in self._classes.values():
             p = st.pq + st.pz
             # Minimal reconstructible representation: mu_a, mu_b, lower triangle of symmetric K_eff (fp32 = 4B)
             allocated += (st.mu_a.numel() + st.mu_b.numel() + st.k_eff.numel()) * 4
             info_joint += (p + (p * (p + 1)) // 2) * 4
             info_indep += (p + (st.pq * (st.pq + 1)) // 2 + (st.pz * (st.pz + 1)) // 2) * 4
+            info_diag += (2 * p) * 4
+            seen_routes[st.route_id] = (st.pq, st.pz)
+        info_pooled = sum(
+            ((pq + pz) * len([c for c in self._classes.values() if c.route_id == rid]) + (pq * (pq + 1)) // 2 + (pz * (pz + 1)) // 2) * 4
+            for rid, (pq, pz) in seen_routes.items()
+        )
         meta = len(
             json.dumps(
                 {
@@ -69,6 +77,8 @@ class StatisticalMemoryBank:
             "allocated_bytes": int(allocated + meta),
             "information_bearing_bytes": int(info_joint),
             "independent_marginal_info_bytes": int(info_indep),
+            "diagonal_info_bytes": int(info_diag),
+            "task_pooled_info_bytes": int(info_pooled),
             "metadata_bytes": int(meta),
         }
 

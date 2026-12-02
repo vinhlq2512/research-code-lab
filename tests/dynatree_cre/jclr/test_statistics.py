@@ -121,5 +121,12 @@ def test_u12_u17_frozen_projection_and_memory_bank_compliance() -> None:
     acct = bank.byte_accounting()
     assert acct["allocated_bytes"] > 0
     assert acct["information_bearing_bytes"] > 0
+    assert acct["diagonal_info_bytes"] > 0 and acct["diagonal_info_bytes"] < acct["information_bearing_bytes"]
+    assert acct["task_pooled_info_bytes"] > 0
+
+    diag = proj.diagnose(q, z)
+    assert 0.0 < diag["explained_variance_ratio_q"] <= 1.0
+    assert 0.0 < diag["explained_variance_ratio_z"] <= 1.0
+    assert diag["reconstruction_mse_q"] >= 0.0 and diag["effective_rank_q"] >= 1.0
     raw_state = bank.state_dict()
     assert "samples" not in raw_state and "features" not in raw_state

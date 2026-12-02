@@ -1,32 +1,41 @@
-# JCLR-CRE — Phase 0–2 CPU Engineering Progress Report
+# JCLR-CRE — Phase 0–CPU Deliverables & Gate Progress Report
 
-- **Date / Commit base:** `2026-12-01` / `d4f7bee9fa8e46f4a036535d519545b8ffb947aa` (`feat/dynatree-cre`)
-- **Preserved workspace state:** All existing `Track A` files, baselines, and 4 uncommitted `M9.8` files (`M9_8_COMBINATION.md`, `registry.yaml`, `EXPERIMENT_REGISTRY.md`, `STATUS.md`) left untouched.
+- **Date / Base Commit:** `2026-12-02` / `564d476` (`feat/dynatree-cre`)
+- **Preserved Workspace State:** Zero modifications to any Track A code, configs, `experiments/registry.yaml`, or M9.8 results (`130cdb6`).
 
-## 1. Completed Artifacts
+---
 
-- **Phase 0 Docs & Manifest (`docs/research/jclr/`):**
-  - `JCLR_REPOSITORY_AUDIT.md`, `JCLR_PROTOCOL.md`, `protocol_track_b_manifest.json`, `JCLR_DESIGN.md`, `JCLR_EXPERIMENT_PLAN.md`, `JCLR_CHECKLIST.md`, `JCLR_DECISIONS.md`, `JCLR_PROGRESS.md`.
-- **JCLR-CRE Python Package (`src/dynatree_cre/jclr/`):**
-  - `__init__.py`, `projection.py`, `statistics.py`, `memory.py`, `sampler.py`, `losses.py`, `data_track_b.py`, `metrics.py`, `model.py`, `trainer.py`.
-- **Track B CLI & Locked `C0–C6` Configs (`configs/jclr/track_b/`):**
-  - `experiments/run_jclr_cre.py` (validated via `--help`, supports `--max-tasks`, `--replay-mode`, `--gamma`, `--resume-from`, `--allow-hub-download`, CUDA VRAM tracking).
-  - `jclr_c{0..6}_fewrel_10task_seed2021.yaml` (validated via `JCLRConfig.from_yaml`).
-- **CPU Test Suite (`tests/dynatree_cre/jclr/`):**
-  - `test_statistics.py`, `test_sampler.py`, `test_losses.py`, `test_protocol.py`, `test_inference.py`, `test_resume.py`.
+## 1. Completed Deliverables Map (`12 / 12` Requested Phase 0–CPU Documents)
 
-## 2. Verification Results
+1. **Repository Audit Report:** [JCLR_REPOSITORY_AUDIT.md](./JCLR_REPOSITORY_AUDIT.md)
+2. **Architecture Decision Records (`ADR-001..005`):** [JCLR_DECISIONS.md](./JCLR_DECISIONS.md)
+3. **Locked JCLR Track B Protocol:** [JCLR_PROTOCOL.md](./JCLR_PROTOCOL.md)
+4. **Dataset & Split Manifest:** [protocol_track_b_manifest.json](./protocol_track_b_manifest.json)
+5. **Data Leakage Audit Report:** [DATA_LEAKAGE_AUDIT.md](./DATA_LEAKAGE_AUDIT.md)
+6. **JCLR Implementation Specification:** [JCLR_DESIGN.md](./JCLR_DESIGN.md)
+7. **Unit & Integration Test Report:** [JCLR_TEST_REPORT.md](./JCLR_TEST_REPORT.md)
+8. **Baseline Compatibility & Experiment Plan:** [BASELINE_COMPATIBILITY.md](./BASELINE_COMPATIBILITY.md) · [JCLR_EXPERIMENT_PLAN.md](./JCLR_EXPERIMENT_PLAN.md)
+9. **Literature Novelty Verification Matrix:** [LITERATURE_NOVELTY_MATRIX.md](./LITERATURE_NOVELTY_MATRIX.md)
+10. **Mechanism Verification Report (`I02/I03` `NOT_RUN`):** [JCLR_MECHANISM_REPORT.md](./JCLR_MECHANISM_REPORT.md)
+11. **Updated Implementation Checklist:** [JCLR_CHECKLIST.md](./JCLR_CHECKLIST.md)
+12. **Phase Gate Status & Reference Specs:** This report + [CRE_10_Task_Statistics_Latent_Replay_Research.md](./references/CRE_10_Task_Statistics_Latent_Replay_Research.md) + [Task-Agnostic Inference Routing.txt](./references/Task-Agnostic%20Inference%20Routing.txt) + [JCLR_CRE_Implementation_Agent_Prompt.md](./JCLR_CRE_Implementation_Agent_Prompt.md)
 
-- `.venv/bin/pytest tests/dynatree_cre/jclr -v`: **`14 passed in 3.25s`** (`U01–U19`, `I01`, `0` warnings).
-- `.venv/bin/pytest tests/dynatree_cre -q`: **`107 passed in 13.35s`** (`93` existing Track A tests + `14` JCLR tests, `0` regressions).
-- `.venv/bin/python experiments/run_jclr_cre.py --help`: exited `0`.
-- Real-data / GPU runs (`I02`, `I03`, `Phase 1–4`): **NOT RUN / BLOCKED** (Colab-Only compute rule + missing 2 reference docs + pending Track B `ADR-003`/`ADR-004` sign-off).
+## 2. Key Code, Config & Registry Paths
 
-## 3. Ready Reproduction Command (For Authorized `I02`/`I03` Real `T1/T2` Colab Smoke)
+- **Core Implementation:** `src/dynatree_cre/jclr/{__init__,data_track_b,projection,statistics,memory,sampler,losses,metrics,model,trainer}.py`
+- **CLI Entrypoint:** [experiments/run_jclr_cre.py](../../../experiments/run_jclr_cre.py)
+- **Isolated Registry:** [experiments/jclr_registry.yaml](../../../experiments/jclr_registry.yaml) · [JCLR_EXPERIMENT_REGISTRY.md](./JCLR_EXPERIMENT_REGISTRY.md)
+- **Configs (`12` YAML files, `max_seq_len=256`, `clean_marked_test`):** `configs/jclr/track_b/jclr_c{0..9}_fewrel_10task_seed2021.yaml`, `jclr_c4_fewrel_100shot_seed2021.yaml`, `jclr_c4_tacred_100shot_seed2021.yaml`
+- **Test Suite (`16` JCLR tests):** `tests/dynatree_cre/jclr/test_{statistics,sampler,losses,protocol,inference,resume}.py`
 
-```bash
-python experiments/run_jclr_cre.py \
-  --config configs/jclr/track_b/jclr_c4_fewrel_10task_seed2021.yaml \
-  --output-dir runs/jclr_smoke/C4_T1T2 \
-  --max-tasks 2 --device cuda --allow-hub-download
-```
+## 3. Verified Commands & Results
+
+- `.venv/bin/pytest tests/dynatree_cre/jclr -v` -> **`16 passed in 3.95s`** (`U01–U19`, `I01`, `C0–C9`, `ADR-003/004`).
+- `.venv/bin/pytest tests/dynatree_cre -q` -> **`109 passed in 14.06s`** (`93` Track A + `16` JCLR tests).
+- `.venv/bin/python experiments/run_jclr_cre.py --help` -> exited `0`.
+
+## 4. Phase Gate Status & Remaining Blockers
+
+- **Phase 0 & CPU (`U01–U19`, `I01`):** **`PASS`** (`ADR-001` resolved via Option 2 replacement specs; all `C0–C9` controls & leakage masks tested).
+- **Phase 1 / `I02` / `I03` (Colab T4 Real-Data Mechanism Verification):** **`BLOCKED / NOT RUN`** locally per `Colab-Only` policy & no local NVIDIA T4 GPU.
+- **External Literature Line-Level Audit:** `WAVE++`, `HiDe-Prompt`, `SLCA`, `EoE`, `FeCAM`, `AdaGauss` lack local source clones and `AGR` has no indexed public repo; thesis novelty claims remain strictly provisional.
