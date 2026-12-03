@@ -46,8 +46,40 @@ Direct evidence from `metrics.json` exposes three structural causes:
 
 ---
 
-## 3. Recommended Bounded Diagnostic Experiment Before Phase 2/3
+## 3. `JCLR-I02-diag` Results (`jclr_i02b_diag_results.zip`, `SHA-256: d9d2ca93...`, Post-Align Clean-Val Fixed)
 
-1. Test `pq=pz=128` (`PCA 128`) and/or `identity` (`1536-d` router / `orthonormal_random` control per `ADR-004`) to recover `T2` query EVR above `0.357` and shrink `OracleGap` below `12.19%`.
-2. Evaluate stronger coupling $\gamma \in \{0.5, 1.0\}$ (chosen on current-task `val`, never `test`) and/or temperature-scaled router capacity so `gamma * JS` carries real gradient signal relative to `ce_q`.
-3. Only if those targeted controls show `C4 > C2` and `C4 > C5` cleanly at `T2/T3` should JCLR proceed toward 10-task Phase 3 evaluation; otherwise retain this honest finding that **paired conditional Gaussian replay adds little beyond matched marginal replay when a simple linear/cosine router separates tasks cleanly**.
+Executed `11` diagnostic runs (`T1/T2`, FewRel `100-shot`, `seed=2021`, commit `98a09ee`) testing `pq=pz=128` (`fixed_t1_pca` & `orthonormal_random`), uncompressed `identity` router (`pq=1536, pz=128`), and stronger coupling $\gamma \in \{0.5, 1.0\}$.
+
+| Tag | Mode | Projection | $\gamma$ | `T1` Acc | `T2` Macro | `T2` (`T1/T2`) | `Fgt` (`T2`) | `RouteAcc` | `OracleAcc` | `OracleGap` | `ValCIL` (`T1/T2`) | `EvalJS` | `EVR(q/z)` (`T2`) | Bank Alloc |
+|---|---|---|---:|---:|---:|---|---:|---:|---:|---:|---|---:|---:|---:|
+| **`I02_PCA64_C4`** *(Ref)* | `paired` | `64/64 pca` | `0.1` | `98.30%` | `80.40%` | `71.52 / 89.29` | `26.79%` | `76.74%` | `92.59%` | `12.19%` | `pre-align*` | `0.07101` | `0.357 / 0.317` | `1.01 MiB` |
+| **`PCA128_G01_C4`** | `paired` | `128/128 pca` | `0.1` | `98.48%` | `82.14%` | `73.57 / 90.71` | `24.91%` | `78.75%` | `94.11%` | `11.96%` | `98.2 / 89.0` | `0.06327` | `0.458 / 0.402` | `4.02 MiB` |
+| **`PCA128_G01_C2`** | `indep` | `128/128 pca` | `0.1` | `98.48%` | `81.70%` | `72.68 / 90.71` | `25.80%` | `78.57%` | `93.84%` | `12.14%` | `98.2 / 89.0` | `0.06360` | `0.458 / 0.402` | `4.02 MiB` |
+| **`ORTH128_G01_C4`** | `paired` | `128/128 orth` | `0.1` | `97.32%` | `81.56%` | `84.73 / 78.39` | `12.59%` | `83.97%` | `92.95%` | `11.38%` | `96.9 / 79.6` | `0.05531` | `0.088 / 0.079` | `4.02 MiB` |
+| **`IDQ_PCA128_G01_C4`** | `paired` | `1536 id / 128 pca` | `0.1` | `98.48%` | **`88.53%`** | `88.84 / 88.21` | `9.64%` | **`92.14%`** | **`94.15%`** | **`5.63%`** | `98.2 / 86.8` | `0.06242` | `1.000 / 0.402` | `169.10 MiB` |
+| **`IDQ_PCA128_G01_C2`** | `indep` | `1536 id / 128 pca` | `0.1` | `98.48%` | **`88.93%`** | `89.73 / 88.12` | **`8.75%`** | **`92.37%`** | **`94.24%`** | **`5.31%`** | `98.2 / 87.0` | `0.06280` | `1.000 / 0.402` | `169.10 MiB` |
+| **`PCA128_G05_C4`** | `paired` | `128/128 pca` | `0.5` | `98.48%` | `82.32%` | `73.30 / 91.34` | `25.18%` | `78.84%` | `94.15%` | `11.83%` | `98.2 / 89.1` | `0.05953` | `0.458 / 0.402` | `4.02 MiB` |
+| **`PCA128_G05_C2`** | `indep` | `128/128 pca` | `0.5` | `98.48%` | `81.29%` | `71.79 / 90.80` | `26.70%` | `78.75%` | `93.62%` | `12.32%` | `98.2 / 89.1` | `0.06048` | `0.458 / 0.402` | `4.02 MiB` |
+| **`PCA128_G05_C5`** | `shuf` | `128/128 pca` | `0.5` | `98.48%` | `82.14%` | `73.21 / 91.07` | `25.27%` | `78.84%` | `94.06%` | `11.92%` | `98.2 / 89.4` | `0.06093` | `0.458 / 0.402` | `4.02 MiB` |
+| **`PCA128_G10_C4`** | `paired` | `128/128 pca` | `1.0` | `98.48%` | `81.47%` | `71.61 / 91.34` | `26.88%` | `78.84%` | `93.79%` | `12.32%` | `98.2 / 89.1` | `0.05126` | `0.458 / 0.402` | `4.02 MiB` |
+| **`PCA128_G10_C2`** | `indep` | `128/128 pca` | `1.0` | `98.48%` | `80.89%` | `70.71 / 91.07` | `27.77%` | `78.88%` | `93.30%` | `12.41%` | `98.2 / 89.1` | `0.05204` | `0.458 / 0.402` | `4.02 MiB` |
+| **`PCA128_G10_C5`** | `shuf` | `128/128 pca` | `1.0` | `98.48%` | `81.56%` | `71.96 / 91.16` | `26.52%` | `78.97%` | `93.84%` | `12.28%` | `98.2 / 89.5` | `0.05246` | `0.458 / 0.402` | `4.02 MiB` |
+
+*(All `11` runs verified on T4 with `peak_alloc = 668.7 MiB`, `peak_reserved = 1,632.0 MiB`, wall time `237.2s–266.5s`, `0` marker truncations.)*
+
+---
+
+## 4. Key Scientific Takeaways from `JCLR-I02-diag`
+
+1. **Uncompressed Router (`IDQ_PCA128`) Cuts `OracleGap` More Than Half & Surges `+8.5%`:**
+   - Replacing `PCA64` on the query router with uncompressed `identity` (`1536-d`) lifts `RouteAcc` from `76.74% -> 92.37%`, slashes `OracleGap` from **`12.19% -> 5.31%–5.63%`**, boosts `T2 Macro` from **`80.40% -> 88.53%–88.93%`**, cuts Forgetting **`26.79% -> 8.75%–9.64%`**, and halves NLL (`0.729 -> 0.466–0.483`).
+   - Trade-off: full dense `1664×1664` joint covariance requires `169.1 MiB` for 16 classes (~`845 MiB` at 80 classes on CPU), motivating `orthonormal_random` (`pq=256/512`) or `independent` dense `q` vs conditional low-dim heads in future ablations.
+2. **`T1`-Only PCA Creates Asymmetric Forgetting Bias (`ORTH128` vs `PCA128`):**
+   - `PCA128` gives `T1=73.57% / T2=90.71%` (`RouteAcc=78.75%`, `Fgt=24.91%`), whereas `ORTH128` gives `T1=84.73% / T2=78.39%` (`RouteAcc=83.97%`, **`Fgt=12.59%`**). Fitting PCA solely on $T_1$ aligns subspaces tightly to $T_1$ while losing `54%` of $T_2$ variance (`EVR_q=0.458`), creating severe $T_1 \leftrightarrow T_2$ router bias that `orthonormal_random` avoids.
+3. **Honest `H1` Verdict (`C4` vs `C2` & `C5`) — Negative/Inconclusive Downstream Advantage Under Current Router–Classifier Formulation:**
+   - Although conditional MSE drops sharply (`0.001910 -> 0.000644` at `T1`, `0.001079 -> 0.000480` at `T2` for `PCA128`) and `EvalJS` is consistently lowest for `C4` (`0.05953 < C2 0.06048 < C5 0.06093` at `g=0.5`), **downstream `T2 Macro` does NOT establish a clean win for `C4` over both controls**:
+     - At `PCA128, g=0.5`: `C4` beats `C2` (`82.32%` vs `81.29%`, `+1.03%`), **but `C4` (`82.32%`) barely differs from `C5` (`shuffled_within_class = 82.14%`, `+0.18%`)**!
+     - At `PCA128, g=1.0`: `C4` (`81.47%`) trails `C5` (`81.56%`) and hurts overall accuracy vs `g=0.5`.
+     - At `IDQ_PCA128, g=0.1`: `C2` (`88.93%`) edges out `C4` (`88.53%`, `-0.40%`).
+   - **Root mathematical reason:** Once conditioned on class $y=c$, $g_z(b_s)$ with `classifier_scale=20.0` reaches low `ce_z` (`~0.037`), making softmax posterior $p_c(b_s)$ sharply peaked around class $c$, so classifier-induced route distribution $p_{\text{group}} = p_c A^\top \approx \mathbf{e}_{r(c)}$ is almost invariant across real vs shuffled within-class draws $b_s$. Consequently, `JS(p_r(a_s), p_group(b_s))` behaves nearly identically under `C4` and `C5`!
+4. **Decision Gate (`Mục 8 / Mục 9` Compliance):** Do **NOT** launch expensive 10-task or multi-seed `[2121..2521]` runs claiming `H1` (`C4 > C5`). Retain this verified finding transparently for thesis analysis and researcher review.

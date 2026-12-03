@@ -37,6 +37,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--shrinkage", type=float, default=None, help="Override joint shrinkage lambda.")
     parser.add_argument("--lr-head", type=float, default=None, help="Override alignment head learning rate.")
     parser.add_argument("--epochs-align", type=int, default=None, help="Override head alignment epochs.")
+    parser.add_argument("--router-granularity", type=str, default=None, help="task | relation_max | relation_logsumexp.")
+    parser.add_argument("--js-temperature", type=float, default=None, help="Soft temperature inside JS divergence.")
+    parser.add_argument("--head-type", type=str, default=None, help="cosine | linear.")
+    parser.add_argument("--ridge-alpha", type=float, default=None, help="Ridge regularization for analytic_ridge (C8).")
     parser.add_argument("--max-tasks", type=int, default=None, help="Optional cap on tasks (e.g. 2 or 3 for smoke).")
     parser.add_argument("--backbone-revision", type=str, default=None, help="Pinned HF model revision.")
     parser.add_argument("--allow-hub-download", action="store_true", help="Allow HF Hub download if uncached.")
@@ -96,6 +100,14 @@ def main() -> None:
         cfg.lr_head = float(args.lr_head)
     if args.epochs_align is not None:
         cfg.epochs_align = int(args.epochs_align)
+    if args.router_granularity is not None:
+        cfg.router_granularity = args.router_granularity
+    if args.js_temperature is not None:
+        cfg.js_temperature = float(args.js_temperature)
+    if args.head_type is not None:
+        cfg.head_type = args.head_type
+    if args.ridge_alpha is not None:
+        cfg.ridge_alpha = float(args.ridge_alpha)
     if args.backbone_revision is not None:
         cfg.backbone_revision = args.backbone_revision
     if args.allow_hub_download:

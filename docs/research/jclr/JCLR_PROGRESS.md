@@ -40,4 +40,8 @@
 - **Phase 1 / `I02` & `I03` (Colab T4 `T1/T2` Smoke, `jclr_i02_smoke_results.zip`, `fa05a17...`):**
   - **`I03` Hardware:** **`PASS`** (`peak_alloc=668.7 MiB`, `peak_reserved=1,632.0 MiB`, `0` marker truncations, `210.9s–243.1s`).
   - **`I02` Mechanism Check:** **`PASS EXECUTION / DOWNSTREAM H1 INCONCLUSIVE`** — Held-out `val_conditional_mse` strongly beats mean-only (`-71.7%` at `T1`, `-51.6%` at `T2`), and statistical replay beats `C0` (`80.40%` vs `60.98%`), **but** `C4` (`80.40%`), `C2` (`80.40%`), `C3` (`80.36%`), `C1` (`80.40%`), and `C5` (`80.18%`) are nearly tied (`gamma*JS` = `1.1%` of `align_total`; `EVR_q` drops to `0.3574` at `T2`; `OracleGap = 12.19%`). Full 10-task / multi-seed runs remain **GATED** until projection dimension & router/JS scaling diagnostics are resolved.
+- **Phase 1b / `I02-diag` (Colab T4 `11` Runs, `jclr_i02b_diag_results.zip`, `d9d2ca93...`):**
+  - Uncompressed `identity` router (`pq=1536, pz=128`) slashes `OracleGap` (`12.19% -> 5.31%–5.63%`) and lifts `T2` Macro from `80.40% -> 88.53%–88.93%` (`RouteAcc=92.14%–92.37%`, `Fgt=8.75%–9.64%`).
+  - `ORTH128` exposes severe `T1-PCA` forgetting bias (`Fgt=12.59%`, `RouteAcc=83.97%` vs `PCA128 Fgt=24.91%`, `RouteAcc=78.75%`).
+  - However, `H1` (`C4 > C2` and `C4 > C5`) remains **unconfirmed**: at `PCA128 g=0.5`, `C4` (`82.32%`) > `C2` (`81.29%`) but `C4 ≈ C5` (`82.14%`); at `IDQ_PCA128 g=0.1`, `C2` (`88.93%`) >= `C4` (`88.53%`).
 - **External Literature Line-Level Audit:** `WAVE++`, `HiDe-Prompt`, `SLCA`, `EoE`, `FeCAM`, `AdaGauss` lack local source clones and `AGR` has no indexed public repo; thesis novelty claims remain strictly provisional.

@@ -42,8 +42,10 @@ class JCLRConfig:
     beta: float = 1.0
     gamma: float = 0.1
     rho: float = 1.0
+    js_temperature: float = 1.0
     detach_classifier_for_js: bool = False
     detach_router_for_js: bool = False
+    router_granularity: str = "task"  # task | relation_max | relation_logsumexp
     head_type: str = "cosine"  # cosine | linear
     classifier_scale: float = 20.0
     router_scale: float = 10.0
@@ -94,6 +96,10 @@ class JCLRConfig:
             raise ValueError(f"Unsupported eval_protocol: {self.eval_protocol}")
         if self.head_type not in ("cosine", "linear"):
             raise ValueError(f"Unsupported head_type: {self.head_type}")
+        if self.router_granularity not in ("task", "relation_max", "relation_logsumexp"):
+            raise ValueError(f"Unsupported router_granularity: {self.router_granularity}")
+        if float(self.js_temperature) <= 0.0:
+            raise ValueError("js_temperature must be positive.")
         if self.precision not in ("fp32", "fp16"):
             raise ValueError(f"Unsupported precision: {self.precision}")
         if int(self.pq) <= 0 or int(self.pz) <= 0 or int(self.prompt_length) <= 0:
@@ -447,21 +453,58 @@ class JCLRModel(nn.Module):
         route_id = int(task_id)
         self.prompt_pool.expand_route(route_id)
         self.prompt_pool.set_active_route(route_id)
-        self.router.expand([route_id])
+        if self.config.router_granularity == "task":
+            self.router.expand([route_id])
+        else:
+            self.router.expand(class_ids)
         self.classifier.expand(class_ids)
         for cid in class_ids:
             self.class_to_route[int(cid)] = route_id
+        self.seen_route_ids = sorted(set(self.class_to_route.values())) if self.class_to_route else []
+
+    def get_route_ids(self) -> list[int]:
+        if self.config.router_granularity == "task":
+            return list(self.router.seen_ids)
+        return sorted(set(self.class_to_route.values()))
+
+    def build_incidence(self, device: torch.device | str | None = None) -> torch.Tensor:
+        route_ids = self.get_route_ids()
+        class_ids = self.classifier.seen_ids
+        r_index = {rid: idx for idx, rid in enumerate(route_ids)}
+        mat = torch.zeros((len(route_ids), len(class_ids)), dtype=torch.float32, device=self.device if device is None else device)
+        for col, cid in enumerate(class_ids):
+            mat[r_index[self.class_to_route[int(cid)]], col] = 1.0
+        return mat
+
+    def aggregate_router_logits(self, raw_router_logits: torch.Tensor, incidence_matrix: torch.Tensor | None = None) -> torch.Tensor:
+        """Map task-level [B, R] or relation-level [B, C] router logits to route logits [B, R]."""
+        if self.config.router_granularity == "task":
+            return raw_router_logits
+        A = self.build_incidence(device=raw_router_logits.device) if incidence_matrix is None else incidence_matrix.to(device=raw_router_logits.device)
+        # Reorder raw relation logits to match classifier class slot order if needed
+        if self.router.seen_ids != self.classifier.seen_ids:
+            idx_map = [self.router.id_to_slot[cid] for cid in self.classifier.seen_ids]
+            rel_logits = raw_router_logits[:, idx_map]
+        else:
+            rel_logits = raw_router_logits
+        expanded = rel_logits.float().unsqueeze(1).expand(-1, A.size(0), -1)
+        masked = expanded.masked_fill(A.unsqueeze(0) <= 0.0, -1e9)
+        if self.config.router_granularity == "relation_max":
+            return masked.max(dim=-1).values
+        return torch.logsumexp(masked, dim=-1)
 
     @torch.no_grad()
     def predict_cil(self, batch: dict[str, Any]) -> dict[str, torch.Tensor]:
         """Primary class-incremental inference with unknown task ID and full seen-class argmax."""
         self.eval()
+        route_ids = self.get_route_ids()
         q = self.extractor.encode_query(batch)
         a = self.projection.transform_q(q)
-        logits_q = self.router(a)
+        raw_lq = self.router(a)
+        logits_q = self.aggregate_router_logits(raw_lq)
         pred_route_slots = logits_q.argmax(dim=-1)
         pred_routes = torch.tensor(
-            [self.router.seen_ids[int(s.item())] for s in pred_route_slots],
+            [route_ids[int(s.item())] for s in pred_route_slots],
             dtype=torch.long,
             device=self.device,
         )
@@ -477,6 +520,7 @@ class JCLRModel(nn.Module):
         )
         return {
             "logits_q": logits_q,
+            "logits_q_raw": raw_lq,
             "logits_z": logits_z,
             "pred_routes": pred_routes,
             "pred_classes": pred_classes,

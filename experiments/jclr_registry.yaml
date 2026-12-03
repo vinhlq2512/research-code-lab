@@ -38,9 +38,25 @@ experiments:
 
   JCLR-I02B-DIAG:
     title: "FewRel 100-shot T1/T2 diagnostic sweep (pq=pz=128 / orthonormal_random / identity-q + gamma in {0.5, 1.0})"
-    status: pending_colab_gpu
+    status: verified_diagnostic_completed
     config: configs/jclr/track_b/jclr_c4_fewrel_100shot_seed2021.yaml
     notebook: notebooks/jclr_i02b_diag_seed2021.ipynb
+    bundle_sha256: d9d2ca932cb22651c3848a5b358a5ca3c0af3693f197c13764270bac4ae4739c
+    max_tasks: 2
+    key_results:
+      IDQ_PCA128_G01_C2_t2: 0.8893
+      IDQ_PCA128_G01_C4_t2: 0.8853
+      PCA128_G05_C4_t2: 0.8232
+      PCA128_G05_C5_t2: 0.8214
+      PCA128_G05_C2_t2: 0.8129
+      ORTH128_G01_C4_route_acc: 0.8397
+      IDQ_PCA128_G01_C4_oracle_gap: 0.0563
+
+  JCLR-I02C-HIGHPERF:
+    title: "FewRel 100-shot T1/T2 relation-level routing + soft-JS (tau=3.0) + C8 analytic Ridge (8 runs)"
+    status: pending_colab_gpu
+    config: configs/jclr/track_b/jclr_c4_fewrel_100shot_seed2021.yaml
+    notebook: notebooks/jclr_i02c_high_perf_seed2021.ipynb
     max_tasks: 2
 
   JCLR-C0:

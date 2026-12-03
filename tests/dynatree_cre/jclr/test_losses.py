@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 import torch
 import torch.nn as nn
 
@@ -89,3 +90,11 @@ def test_u10_coupled_js_behavior_and_pairing_sensitivity() -> None:
     assert float(out_shuf.js_loss.detach().item()) > 0.3
     out_shuf.total_loss.backward()
     assert torch.isfinite(logits_z_shuf.grad).all()
+
+    # Temperature-softened JS: when cosine logits are saturated on class c vs cross-class margin,
+    # js_temperature > 1.0 uncovers non-zero cross-route sensitivity without altering CE logits.
+    sat_z = torch.tensor([[20.0, 15.0, 2.0, -5.0], [20.0, 2.0, 17.0, -5.0]])
+    sat_q = torch.tensor([[6.0, 1.0], [6.0, 4.0]])
+    loss_hot = RoutingClassifierAlignmentLoss(alpha=0.0, beta=0.0, gamma=1.0, js_temperature=1.0)
+    loss_soft = RoutingClassifierAlignmentLoss(alpha=0.0, beta=0.0, gamma=1.0, js_temperature=4.0)
+    assert float(loss_soft(sat_z, sat_q, y, routes, A).js_loss) != pytest.approx(float(loss_hot(sat_z, sat_q, y, routes, A).js_loss))

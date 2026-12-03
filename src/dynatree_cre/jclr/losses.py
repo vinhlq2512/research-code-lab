@@ -51,14 +51,18 @@ class RoutingClassifierAlignmentLoss(nn.Module):
         gamma: float = 0.1,
         detach_classifier_for_js: bool = False,
         detach_router_for_js: bool = False,
+        js_temperature: float = 1.0,
         prob_eps: float = 1e-12,
     ) -> None:
         super().__init__()
+        if float(js_temperature) <= 0.0:
+            raise ValueError("js_temperature must be positive.")
         self.alpha = float(alpha)
         self.beta = float(beta)
         self.gamma = float(gamma)
         self.detach_classifier_for_js = bool(detach_classifier_for_js)
         self.detach_router_for_js = bool(detach_router_for_js)
+        self.js_temperature = float(js_temperature)
         self.prob_eps = float(prob_eps)
 
     def forward(
@@ -68,17 +72,23 @@ class RoutingClassifierAlignmentLoss(nn.Module):
         y: torch.Tensor,
         routes: torch.Tensor,
         incidence_matrix: torch.Tensor,
+        *,
+        logits_q_ce: torch.Tensor | None = None,
+        q_ce_targets: torch.Tensor | None = None,
     ) -> LossOutput:
         lz = logits_z.float()
         lq = logits_q.float()
         A = incidence_matrix.float().to(device=lz.device)
 
         ce_z = F.cross_entropy(lz, y) if self.alpha != 0.0 else lz.new_zeros(())
-        ce_q = F.cross_entropy(lq, routes) if self.beta != 0.0 else lq.new_zeros(())
+        q_logits_for_ce = lq if logits_q_ce is None else logits_q_ce.float()
+        q_targets_for_ce = routes if q_ce_targets is None else q_ce_targets
+        ce_q = F.cross_entropy(q_logits_for_ce, q_targets_for_ce) if self.beta != 0.0 else q_logits_for_ce.new_zeros(())
 
         if self.gamma != 0.0 and A.size(0) > 1:
-            p_r = F.softmax(lq.detach() if self.detach_router_for_js else lq, dim=-1)
-            p_c = F.softmax(lz.detach() if self.detach_classifier_for_js else lz, dim=-1)
+            tau = self.js_temperature
+            p_r = F.softmax((lq.detach() if self.detach_router_for_js else lq) / tau, dim=-1)
+            p_c = F.softmax((lz.detach() if self.detach_classifier_for_js else lz) / tau, dim=-1)
             p_group = p_c @ A.T
             p_r = p_r.clamp(min=self.prob_eps)
             p_group = p_group.clamp(min=self.prob_eps)

@@ -94,3 +94,34 @@ def test_i01_u17_u18_tiny_3task_pipeline_resume_and_controls(tmp_path: Path) -> 
     assert res_cont["metrics_summary"]["final_macro"] == pytest.approx(results["C4"]["metrics_summary"]["final_macro"])
     assert res_cont["metrics_summary"]["aia"] == pytest.approx(results["C4"]["metrics_summary"]["aia"])
     assert trainer_res.bank.seen_class_ids() == [0, 1, 2, 3, 4, 5]
+
+    # Verify relation-level query routing (relation_max / relation_logsumexp) + C8 analytic_ridge + js_temperature
+    for gran, rmode, htype, tau in (
+        ("relation_logsumexp", "paired_conditional", "cosine", 3.0),
+        ("relation_max", "analytic_ridge", "linear", 1.0),
+    ):
+        rcfg = JCLRConfig(
+            variant=f"REL_{gran}_{rmode}",
+            backbone="synthetic_tiny",
+            pq=8,
+            pz=8,
+            prompt_length=4,
+            max_seq_len=32,
+            replay_mode=rmode,
+            gamma=0.5 if rmode != "analytic_ridge" else 0.0,
+            js_temperature=tau,
+            router_granularity=gran,
+            head_type=htype,
+            epochs_prompt=2,
+            epochs_align=3,
+            batch_size=4,
+            eval_batch_size=8,
+            samples_per_old_class=6,
+            seed=2021,
+            device="cpu",
+        )
+        rtrainer = JCLRTrainer(rcfg, stream, output_dir=tmp_path / rcfg.variant)
+        rres = rtrainer.run()
+        assert len(rres["metrics_summary"]["accuracy_matrix"]) == 3
+        assert len(rtrainer.model.router.seen_ids) == 6
+        assert rtrainer.model.get_route_ids() == [0, 1, 2]

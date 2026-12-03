@@ -55,6 +55,7 @@ class JCLRTrainer:
             gamma=config.gamma,
             detach_classifier_for_js=config.detach_classifier_for_js,
             detach_router_for_js=config.detach_router_for_js,
+            js_temperature=config.js_temperature,
         )
         self.replay_rng = torch.Generator(device="cpu").manual_seed(int(self.seed_manifest["latent_sampling"]))
         self.shuffle_rng = torch.Generator(device="cpu").manual_seed(int(self.seed_manifest["pair_shuffling"]))
@@ -143,10 +144,12 @@ class JCLRTrainer:
             cond_errs.append(float(((b_val[idx] - b_cond) ** 2).mean().item()))
             mean_errs.append(float(((b_val[idx] - b_mean) ** 2).mean().item()))
         self.model.eval()
+        route_ids = self.model.get_route_ids()
         val_lz = self.model.classifier(b_val.to(self.model.device)).cpu()
-        val_lq = self.model.router(a_val.to(self.model.device)).cpu()
+        raw_val_lq = self.model.router(a_val.to(self.model.device))
+        val_lq = self.model.aggregate_router_logits(raw_val_lq).cpu()
         pred_cls = [self.model.classifier.seen_ids[int(s.item())] for s in val_lz.argmax(dim=-1)]
-        pred_rt = [self.model.router.seen_ids[int(s.item())] for s in val_lq.argmax(dim=-1)]
+        pred_rt = [route_ids[int(s.item())] for s in val_lq.argmax(dim=-1)]
         cls_acc = float(sum(p == int(y.item()) for p, y in zip(pred_cls, val_pairs.y)) / val_pairs.y.size(0))
         rt_acc = float(sum(p == int(task_id) for p in pred_rt) / val_pairs.y.size(0))
         cil_hits = 0
@@ -192,10 +195,11 @@ class JCLRTrainer:
         sol_z = torch.linalg.solve(g_z, rhs_z)
         self.model.classifier.set_analytic_solution(sol_z[:pz].T.float(), sol_z[pz].float())
 
-        # Solve router from aggregated route moments
+        # Solve router from aggregated route moments or relation-level moments
         g_q = torch.zeros(pq + 1, pq + 1, dtype=torch.float64)
         g_q[:pq, :pq] = float(ridge_alpha) * torch.eye(pq, dtype=torch.float64)
-        rhs_q = torch.zeros(pq + 1, len(seen_rids), dtype=torch.float64)
+        n_q_targets = len(seen_rids)
+        rhs_q = torch.zeros(pq + 1, n_q_targets, dtype=torch.float64)
         rid_to_slot = {rid: idx for idx, rid in enumerate(seen_rids)}
         for cid in seen_cids:
             st = self.bank.get(cid)
@@ -205,7 +209,8 @@ class JCLRTrainer:
             g_q[:pq, pq] += n_c * mu
             g_q[pq, :pq] += n_c * mu
             g_q[pq, pq] += n_c
-            rslot = rid_to_slot[int(st.route_id)]
+            tgt_key = int(st.route_id) if self.config.router_granularity == "task" else int(cid)
+            rslot = rid_to_slot[tgt_key]
             rhs_q[:pq, rslot] += n_c * mu
             rhs_q[pq, rslot] += n_c
         sol_q = torch.linalg.solve(g_q, rhs_q)
@@ -235,18 +240,14 @@ class JCLRTrainer:
         opt = torch.optim.AdamW(head_params, lr=cfg.lr_head, weight_decay=cfg.weight_decay)
 
         seen_classes = sorted(self.bank.seen_class_ids())
-        seen_routes = sorted(self.model.router.seen_ids)
+        seen_routes = self.model.get_route_ids()
         old_classes = [c for c in seen_classes if int(self.model.class_to_route[c]) < int(task_id)]
-        A = build_route_incidence_matrix(
-            self.model.classifier.seen_ids,
-            self.model.router.seen_ids,
-            self.model.class_to_route,
-            device=device,
-        )
+        A = self.model.build_incidence(device=device)
+        route_id_to_slot = {rid: idx for idx, rid in enumerate(seen_routes)}
 
         sampler = ConditionalLatentSampler(self.bank) if (old_classes and cfg.replay_mode != "none") else None
         cur_y_slots = self.model.classifier.class_ids_to_slots(cur_y).cpu()
-        cur_r_slots = self.model.router.class_ids_to_slots(cur_routes).cpu()
+        cur_r_slots = torch.tensor([route_id_to_slot[int(x.item())] for x in cur_routes], dtype=torch.long)
 
         cur_a_cpu = cur_a.detach().cpu()
         cur_b_cpu = cur_b.detach().cpu()
@@ -263,7 +264,7 @@ class JCLRTrainer:
                     shuffle_generator=self.shuffle_rng,
                 )
                 syn_y_slots = self.model.classifier.class_ids_to_slots(syn.y)
-                syn_r_slots = self.model.router.class_ids_to_slots(syn.routes)
+                syn_r_slots = torch.tensor([route_id_to_slot[int(x.item())] for x in syn.routes], dtype=torch.long)
                 all_a = torch.cat([cur_a_cpu, syn.a], dim=0)
                 all_b = torch.cat([cur_b_cpu, syn.b], dim=0)
                 all_y = torch.cat([cur_y_slots, syn_y_slots], dim=0)
@@ -286,21 +287,31 @@ class JCLRTrainer:
 
                 opt.zero_grad()
                 lz = self.model.classifier(bb)
-                lq = self.model.router(ba)
+                raw_lq = self.model.router(ba)
+                lq = self.model.aggregate_router_logits(raw_lq, A)
+                use_rel_q = cfg.router_granularity != "task"
+                lq_ce = raw_lq if use_rel_q else lq
+                q_tgt = by if use_rel_q else br
                 # Explicit mixture weighting L_real + rho * L_replay
                 if rep_mask.any() and (~rep_mask).any():
-                    out_real = self.loss_fn(lz[~rep_mask], lq[~rep_mask], by[~rep_mask], br[~rep_mask], A)
-                    out_rep = self.loss_fn(lz[rep_mask], lq[rep_mask], by[rep_mask], br[rep_mask], A)
+                    out_real = self.loss_fn(
+                        lz[~rep_mask], lq[~rep_mask], by[~rep_mask], br[~rep_mask], A,
+                        logits_q_ce=lq_ce[~rep_mask], q_ce_targets=q_tgt[~rep_mask],
+                    )
+                    out_rep = self.loss_fn(
+                        lz[rep_mask], lq[rep_mask], by[rep_mask], br[rep_mask], A,
+                        logits_q_ce=lq_ce[rep_mask], q_ce_targets=q_tgt[rep_mask],
+                    )
                     loss = out_real.total_loss + float(cfg.rho) * out_rep.total_loss
                     cz = 0.5 * (out_real.ce_z + out_rep.ce_z)
                     cq = 0.5 * (out_real.ce_q + out_rep.ce_q)
                     js = 0.5 * (out_real.js_loss + out_rep.js_loss)
                 elif rep_mask.any():
-                    out = self.loss_fn(lz, lq, by, br, A)
+                    out = self.loss_fn(lz, lq, by, br, A, logits_q_ce=lq_ce, q_ce_targets=q_tgt)
                     loss = float(cfg.rho) * out.total_loss
                     cz, cq, js = out.ce_z, out.ce_q, out.js_loss
                 else:
-                    out = self.loss_fn(lz, lq, by, br, A)
+                    out = self.loss_fn(lz, lq, by, br, A, logits_q_ce=lq_ce, q_ce_targets=q_tgt)
                     loss, cz, cq, js = out.total_loss, out.ce_z, out.ce_q, out.js_loss
 
                 loss.backward()
@@ -345,12 +356,7 @@ class JCLRTrainer:
         oracle_hits = 0
         tot_active = 0
 
-        A = build_route_incidence_matrix(
-            self.model.classifier.seen_ids,
-            self.model.router.seen_ids,
-            self.model.class_to_route,
-            device="cpu",
-        )
+        A = self.model.build_incidence(device="cpu")
 
         for j in range(stage_t + 1):
             te_samples = self.stream.get_eval_test_split(j, eval_protocol="wave_compatible_raw")
@@ -406,7 +412,9 @@ class JCLRTrainer:
         eval_js = 0.0
         if A.size(0) > 1 and cat_lz.size(0) > 0:
             dummy_r = torch.zeros(cat_lz.size(0), dtype=torch.long)
-            js_calc = RoutingClassifierAlignmentLoss(alpha=0.0, beta=0.0, gamma=1.0)
+            js_calc = RoutingClassifierAlignmentLoss(
+                alpha=0.0, beta=0.0, gamma=1.0, js_temperature=self.config.js_temperature
+            )
             eval_js = float(js_calc(cat_lz, cat_lq, cat_y, dummy_r, A).js_loss.item())
 
         route_acc = float(route_hits / max(1, tot_active))

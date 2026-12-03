@@ -9,7 +9,8 @@
 | **`JCLR-I01`** | 3-task CPU synthetic | `C0–C9` | Mix | `32` | `test_resume.py` fixture | `PASS` (offline CPU) |
 | **`JCLR-I02`** | FewRel 100-shot `T1/T2` real smoke | `C4/C2/C5/C3/C1/C0` | `0.1/0.0` | `256` | `jclr_c4_fewrel_100shot_seed2021.yaml` | `VERIFIED (INCONCLUSIVE: C4=80.40% == C2=80.40%, C0=60.98%)` |
 | **`JCLR-I03`** | Colab T4 VRAM/wall-time smoke | `paired_conditional` | `0.1` | `256` | `jclr_c4_fewrel_100shot_seed2021.yaml` | `PASS (PeakResv 1.59 GiB << 14 GiB, 211–243s)` |
-| **`JCLR-I02B-DIAG`** | `p=128` / `orthonormal` / `identity-q` + `gamma in {0.5, 1.0}` (`T1/T2`) | `C4/C2/C5` | `0.1/0.5/1.0` | `256` | [jclr_i02b_diag_seed2021.ipynb](../../../notebooks/jclr_i02b_diag_seed2021.ipynb) | `PENDING_COLAB_GPU` |
+| **`JCLR-I02B-DIAG`** | `p=128` / `orthonormal` / `identity-q` + `gamma in {0.5, 1.0}` (`T1/T2`) | `C4/C2/C5` | `0.1/0.5/1.0` | `256` | [jclr_i02b_diag_seed2021.ipynb](../../../notebooks/jclr_i02b_diag_seed2021.ipynb) | `DONE (IDQ 88.93%/88.53%, Gap 5.3–5.6%; PCA128_G05 C4=82.32%≈C5=82.14%)` |
+| **`JCLR-I02C-HIGHPERF`** | Relation-level routing (`relation_logsumexp`) + `tau_js=3.0` + `C8` Ridge (`ORTH256` & `IDQ`) | `C2/C4/C5/C8` | `0.0/0.1/0.5` | `256` | [jclr_i02c_high_perf_seed2021.ipynb](../../../notebooks/jclr_i02c_high_perf_seed2021.ipynb) | `PENDING_COLAB_GPU` |
 | **`JCLR-C0`** | No replay | `none` | `0.0` | `256` | `jclr_c0_fewrel_10task_seed2021.yaml` | `CONFIG_READY` (`NOT RUN`) |
 | **`JCLR-C1`** | Independent marginal | `independent_marginal` | `0.0` | `256` | `jclr_c1_fewrel_10task_seed2021.yaml` | `CONFIG_READY` (`NOT RUN`) |
 | **`JCLR-C2`** | Independent marginal + JS | `independent_marginal` | `0.1` | `256` | `jclr_c2_fewrel_10task_seed2021.yaml` | `CONFIG_READY` (`NOT RUN`) |
