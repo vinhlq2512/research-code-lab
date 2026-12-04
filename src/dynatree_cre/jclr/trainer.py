@@ -74,6 +74,8 @@ class JCLRTrainer:
             p for p in (self.model.classifier.current_weights, self.model.classifier.current_bias) if p.requires_grad
         ]
         opt = torch.optim.AdamW(params, lr=cfg.lr_prompt, weight_decay=cfg.weight_decay)
+        amp_enabled = self.model.extractor.use_amp
+        scaler = torch.amp.GradScaler("cuda", enabled=amp_enabled)
 
         order_rng = torch.Generator(device="cpu").manual_seed(int(self.seed_manifest["model_init"]) + int(task_id))
         n = len(train_samples)
@@ -94,14 +96,16 @@ class JCLRTrainer:
                 )
                 z = self.model.extractor.encode_prompted(batch, p_tok)
                 feat = self.model.projection.transform_z(z) if self.model.projection.frozen else z
-                logits = self.model.classifier(feat)
+                logits = self.model.classifier(feat.float())
                 slots = self.model.classifier.class_ids_to_slots(batch["labels"])
                 loss = F.cross_entropy(logits, slots) / float(max(1, cfg.grad_accum_steps))
-                loss.backward()
+                scaler.scale(loss).backward()
                 step_losses.append(float(loss.item()) * float(max(1, cfg.grad_accum_steps)))
                 if (b_idx + 1) % max(1, cfg.grad_accum_steps) == 0 or (st + int(cfg.batch_size)) >= n:
+                    scaler.unscale_(opt)
                     torch.nn.utils.clip_grad_norm_(params, 1.0)
-                    opt.step()
+                    scaler.step(opt)
+                    scaler.update()
                     opt.zero_grad()
             last_loss = float(sum(step_losses) / max(1, len(step_losses)))
 
@@ -471,6 +475,13 @@ class JCLRTrainer:
             tmp.replace(marker)
         finally:
             tmp.unlink(missing_ok=True)
+        if self.config.keep_last_checkpoint:
+            import shutil
+
+            for prev_tid in range(int(completed_task_id)):
+                old_dir = self.output_dir / "checkpoints" / f"after_T{prev_tid + 1}"
+                if old_dir.exists():
+                    shutil.rmtree(old_dir, ignore_errors=True)
         return ckpt_path
 
     def _load_checkpoint(self, ckpt_path: Path) -> int:

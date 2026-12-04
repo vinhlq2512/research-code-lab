@@ -83,3 +83,31 @@ Executed `11` diagnostic runs (`T1/T2`, FewRel `100-shot`, `seed=2021`, commit `
      - At `IDQ_PCA128, g=0.1`: `C2` (`88.93%`) edges out `C4` (`88.53%`, `-0.40%`).
    - **Root mathematical reason:** Once conditioned on class $y=c$, $g_z(b_s)$ with `classifier_scale=20.0` reaches low `ce_z` (`~0.037`), making softmax posterior $p_c(b_s)$ sharply peaked around class $c$, so classifier-induced route distribution $p_{\text{group}} = p_c A^\top \approx \mathbf{e}_{r(c)}$ is almost invariant across real vs shuffled within-class draws $b_s$. Consequently, `JS(p_r(a_s), p_group(b_s))` behaves nearly identically under `C4` and `C5`!
 4. **Decision Gate (`Mục 8 / Mục 9` Compliance):** Do **NOT** launch expensive 10-task or multi-seed `[2121..2521]` runs claiming `H1` (`C4 > C5`). Retain this verified finding transparently for thesis analysis and researcher review.
+
+---
+
+## 5. `JCLR-I02c` Results — Relation-Level Routing, Soft-JS (`tau=3.0`) & `C8` Analytic Ridge (`jclr_i02c_high_perf_results.zip`, `SHA-256: 0d8bb025...`)
+
+Executed `8` diagnostic runs (`T1/T2`, FewRel `100-shot`, `seed=2021`, commit `ad55786`).
+
+| Tag | Mode | Router Gran. | Proj (`q / z`) | $\gamma / \tau_{\text{JS}}$ | `T1` Acc | `T2` Macro | `T2` (`T1/T2`) | `Fgt` (`T2`) | `RouteAcc` | `OracleAcc` | `OracleGap` | `NLL` | `ECE` | Bank Alloc |
+|---|---|---|---|---|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| **`ORTH256_TASK_C2`** | `indep` | `task` | `256/256 orth` | `0.1 / 1.0` | `97.50%` | `86.74%` | `88.12 / 85.36` | `9.38%` | `89.02%` | `93.93%` | `7.19%` | `0.5216` | `0.0445` | `16.03 MiB` |
+| **`ORTH256_REL_C2`** | `indep` | `rel_logsumexp` | `256/256 orth` | `0.1 / 1.0` | `97.50%` | **`89.38%`** | `90.09 / 88.66` | `7.41%` | `93.26%` | **`93.93%`** | `4.55%` | `0.4248` | `0.0308` | `16.03 MiB` |
+| **`ORTH256_REL_T3_C4`** | `paired` | `rel_logsumexp` | `256/256 orth` | `0.5 / 3.0` | `97.50%` | **`89.33%`** | `90.18 / 88.48` | **`7.32%`** | **`93.35%`** | `93.66%` | `4.33%` | **`0.4072`** | **`0.0270`** | `16.03 MiB` |
+| **`ORTH256_REL_T3_C5`** | `shuf` | `rel_logsumexp` | `256/256 orth` | `0.5 / 3.0` | `97.50%` | `89.29%` | `89.91 / 88.66` | `7.59%` | `93.30%` | `93.57%` | **`4.29%`** | `0.4223` | `0.0295` | `16.03 MiB` |
+| **`ORTH256_REL_C8`** | `ridge` | `rel_logsumexp` | `256/256 orth` | `0.0 / 1.0` | `95.27%` | `84.78%` | `84.91 / 84.64` | `10.36%` | `90.80%` | `92.86%` | `8.08%` | `2.1421` | `0.7214` | `16.03 MiB` |
+| **`IDQ_ORTH256_REL_C8`** | `ridge` | `rel_logsumexp` | `1536 id / 256 orth` | `0.0 / 1.0` | `96.34%` | `87.72%` | `90.45 / 85.00` | **`5.89%`** | **`93.39%`** | `93.08%` | `5.36%` | `2.1234` | `0.7500` | `196.11 MiB` |
+| **`IDQ_ORTH256_REL_C2`** | `indep` | `rel_logsumexp` | `1536 id / 256 orth` | `0.1 / 1.0` | `97.95%` | `88.30%` | `88.66 / 87.95` | `9.29%` | `93.21%` | `93.04%` | `4.73%` | `0.4314` | `0.0294` | `196.11 MiB` |
+| **`IDQ_ORTH256_REL_T3_C4`** | `paired` | `rel_logsumexp` | `1536 id / 256 orth` | `0.5 / 3.0` | `97.95%` | `88.04%` | `87.95 / 88.12` | `10.00%` | `93.17%` | `92.77%` | `4.73%` | `0.4302` | `0.0272` | `196.11 MiB` |
+
+*(Hardware: T4 `peak_alloc = 668.7–668.8 MiB`, `peak_reserved = 1,632.0–1,634.0 MiB`, wall time `204.5s–284.1s`.)*
+
+### Empirical Conclusions Across All 25 Real Colab Runs (`I02`, `I02b`, `I02c`)
+1. **Verified Architecture Breakthrough (`+8.98%` over `I02`, `10.5×` smaller memory than `IDQ_PCA128`):**
+   - Combining **unbiased `orthonormal_random` (`pq=pz=256`)** with **relation-level query routing (`relation_logsumexp`)** achieves **`89.38%` (`C2`) / `89.33%` (`C4`)** on `FewRel 100-shot T2`, raising `RouteAcc` from `76.74% -> 93.35%`, cutting `OracleGap` from **`12.19% -> 4.29%–4.55%`**, and cutting forgetting from **`26.79% -> 7.32%–7.41%`**, using `16.03 MiB` (`16` classes) instead of `169–196 MiB`.
+   - `ORTH256_REL_C2` beats task-level `ORTH256_TASK_C2` (`89.38%` vs `86.74%`, `+2.64%`), confirming that multi-cluster task boundaries require relation-level query scoring rather than 1 hyperplane per task.
+2. **Closed-Form `C8` Analytic Ridge (`84.78%` / `87.72%`, `ECE > 0.72`):** Unscaled linear Ridge targets compress logits, hurting both accuracy and calibration relative to Cosine Softmax replay (`89.38%`, `ECE = 0.027–0.031`).
+3. **Final Honest Assessment of Hypothesis `H1` (`C4` vs `C2` & `C5`):**
+   - Even with relation-level routing, unbiased `256-d` orthonormal space, and temperature-softened JS (`tau=3.0, gamma=0.5`), `ORTH256_REL_T3_C4` (`89.33%`) shows **`<= 0.09%` accuracy difference** vs `ORTH256_REL_C2` (`89.38%`, `-0.05%`) and `ORTH256_REL_T3_C5` (`89.29%`, `+0.04%`), though `C4` consistently improves calibration slightly (`NLL: 0.4072 < 0.4223 < 0.4248`, `ECE: 0.0270 < 0.0295 < 0.0308`).
+   - Therefore, **we reject scaling paired conditional synthesis under a novelty claim for `H1` alone**, and establish **Relation-Level Orthonormal Query Routing + Compact Marginal Statistical Replay (`ORTH256_REL_C2` / `C7`)** as the genuinely highest-performing frozen-BERT continual mechanism found so far (`89.38%` at `T2`, `16.03 MiB` dense / even smaller under marginal/diagonal storage).

@@ -44,4 +44,7 @@
   - Uncompressed `identity` router (`pq=1536, pz=128`) slashes `OracleGap` (`12.19% -> 5.31%–5.63%`) and lifts `T2` Macro from `80.40% -> 88.53%–88.93%` (`RouteAcc=92.14%–92.37%`, `Fgt=8.75%–9.64%`).
   - `ORTH128` exposes severe `T1-PCA` forgetting bias (`Fgt=12.59%`, `RouteAcc=83.97%` vs `PCA128 Fgt=24.91%`, `RouteAcc=78.75%`).
   - However, `H1` (`C4 > C2` and `C4 > C5`) remains **unconfirmed**: at `PCA128 g=0.5`, `C4` (`82.32%`) > `C2` (`81.29%`) but `C4 ≈ C5` (`82.14%`); at `IDQ_PCA128 g=0.1`, `C2` (`88.93%`) >= `C4` (`88.53%`).
+- **Phase 1c / `I02c` (Colab T4 `8` Runs, `jclr_i02c_high_perf_results.zip`, `0d8bb025...`):**
+  - `ORTH256_REL_C2` (`orthonormal_random 256/256` + `relation_logsumexp`) achieves **`89.38%` `T2` Macro**, **`93.26%` `RouteAcc`**, **`7.41%` `Forgetting`**, `4.55%` `OracleGap`, and `NLL=0.4248` (`+8.98%` over `I02` baseline, `+2.64%` over `ORTH256_TASK_C2`, and `10.5×` smaller memory than `IDQ_PCA128`). `ORTH256_REL_T3_C4` scores **`89.33%`** with best calibration (`NLL=0.4072`, `ECE=0.0270`), tying `C5` (`89.29%`) and `C2` (`89.38%`).
+  - Honest thesis verdict on `H1`: Relation-level routing + unbiased orthonormal projection drives the `+8.98%` empirical gain; paired conditional sampling adds `< 0.1%` accuracy over independent marginal replay while marginally improving NLL/ECE.
 - **External Literature Line-Level Audit:** `WAVE++`, `HiDe-Prompt`, `SLCA`, `EoE`, `FeCAM`, `AdaGauss` lack local source clones and `AGR` has no indexed public repo; thesis novelty claims remain strictly provisional.

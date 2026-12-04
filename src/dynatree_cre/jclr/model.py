@@ -69,6 +69,7 @@ class JCLRConfig:
     relation_file: str = ""
     num_tasks: int = 10
     clean_eval_only: bool = True
+    keep_last_checkpoint: bool = False
 
     def validate(self) -> None:
         valid_proj = ("fixed_t1_pca", "orthonormal_random", "identity")
@@ -137,12 +138,13 @@ class PairedExtractionBatch:
 class RepresentationExtractor(nn.Module):
     """Deterministic frozen query & prompted feature extractor wrapping StableQueryEncoder."""
 
-    def __init__(self, query_encoder: StableQueryEncoder) -> None:
+    def __init__(self, query_encoder: StableQueryEncoder, *, use_fp16: bool = False) -> None:
         super().__init__()
         self.query_encoder = query_encoder
         self.dq = int(query_encoder.rep_dim)
         self.dz = int(query_encoder.rep_dim)
         self.hidden_size = int(query_encoder.hidden_size)
+        self.use_amp = bool(use_fp16 and query_encoder.target_device.type == "cuda")
 
     def collate(
         self,
@@ -191,16 +193,19 @@ class RepresentationExtractor(nn.Module):
     @torch.no_grad()
     def encode_query(self, batch: dict[str, Any]) -> torch.Tensor:
         self.query_encoder.eval()
-        return self.query_encoder.encode_query(
-            batch["input_ids"], batch["attention_mask"], batch["e1_indices"], batch["e2_indices"]
-        )
+        with torch.amp.autocast("cuda", dtype=torch.float16, enabled=self.use_amp):
+            q = self.query_encoder.encode_query(
+                batch["input_ids"], batch["attention_mask"], batch["e1_indices"], batch["e2_indices"]
+            )
+        return q.float()
 
     def encode_prompted(self, batch: dict[str, Any], prompt_embeds: torch.Tensor) -> torch.Tensor:
         self.query_encoder.eval()
-        raw_z = self.query_encoder.forward_prompted(
-            batch["input_ids"], batch["attention_mask"], batch["e1_indices"], batch["e2_indices"], prompt_embeds
-        )
-        return F.normalize(raw_z, p=2, dim=-1, eps=1e-12)
+        with torch.amp.autocast("cuda", dtype=torch.float16, enabled=self.use_amp):
+            raw_z = self.query_encoder.forward_prompted(
+                batch["input_ids"], batch["attention_mask"], batch["e1_indices"], batch["e2_indices"], prompt_embeds
+            )
+        return F.normalize(raw_z.float(), p=2, dim=-1, eps=1e-12)
 
     @torch.no_grad()
     def extract_paired(
@@ -418,7 +423,7 @@ class JCLRModel(nn.Module):
             revision=config.backbone_revision,
         )
         self.device = self.query_encoder.target_device
-        self.extractor = RepresentationExtractor(self.query_encoder)
+        self.extractor = RepresentationExtractor(self.query_encoder, use_fp16=(config.precision == "fp16"))
         self.prompt_pool = JCLRFlatPromptPool(
             prompt_length=config.prompt_length,
             hidden_size=self.extractor.hidden_size,

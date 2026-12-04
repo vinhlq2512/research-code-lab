@@ -54,10 +54,28 @@ experiments:
 
   JCLR-I02C-HIGHPERF:
     title: "FewRel 100-shot T1/T2 relation-level routing + soft-JS (tau=3.0) + C8 analytic Ridge (8 runs)"
-    status: pending_colab_gpu
+    status: verified_diagnostic_completed
     config: configs/jclr/track_b/jclr_c4_fewrel_100shot_seed2021.yaml
     notebook: notebooks/jclr_i02c_high_perf_seed2021.ipynb
+    bundle_sha256: 0d8bb025f439d4d46ae641b41d18a51b6fa848248db803e352efd9dee7b365c2
     max_tasks: 2
+    key_results:
+      ORTH256_REL_C2_t2: 0.8938
+      ORTH256_REL_T3_C4_t2: 0.8933
+      ORTH256_REL_T3_C5_t2: 0.8929
+      ORTH256_TASK_C2_t2: 0.8674
+      IDQ_ORTH256_REL_C2_t2: 0.8830
+      IDQ_ORTH256_REL_C8_t2: 0.8772
+      ORTH256_REL_C8_t2: 0.8478
+      ORTH256_REL_T3_C4_nll: 0.4072
+      ORTH256_REL_T3_C4_ece: 0.0270
+
+  JCLR-PHASE2-FEWREL-10TASK:
+    title: "FewRel 10-task full (420-shot, seed=2021, FP16 AMP + ORTH256_REL C2/C7/C4/C0)"
+    status: pending_colab_gpu
+    config: configs/jclr/track_b/jclr_c2_fewrel_10task_seed2021.yaml
+    notebook: notebooks/jclr_phase2_fewrel_10task_seed2021.ipynb
+    max_tasks: 10
 
   JCLR-C0:
     title: "No replay control (gamma=0.0)"

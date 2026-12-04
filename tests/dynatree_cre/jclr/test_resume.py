@@ -125,3 +125,32 @@ def test_i01_u17_u18_tiny_3task_pipeline_resume_and_controls(tmp_path: Path) -> 
         assert len(rres["metrics_summary"]["accuracy_matrix"]) == 3
         assert len(rtrainer.model.router.seen_ids) == 6
         assert rtrainer.model.get_route_ids() == [0, 1, 2]
+
+    # Verify precision="fp16" safely degrades to non-AMP on CPU AND keep_last_checkpoint prunes old task ckpts
+    keep_dir = tmp_path / "KEEP_LAST"
+    kcfg = JCLRConfig(
+        variant="KEEP_LAST",
+        backbone="synthetic_tiny",
+        pq=8,
+        pz=8,
+        prompt_length=4,
+        max_seq_len=32,
+        replay_mode="independent_marginal",
+        router_granularity="relation_logsumexp",
+        precision="fp16",
+        keep_last_checkpoint=True,
+        epochs_prompt=2,
+        epochs_align=2,
+        batch_size=4,
+        eval_batch_size=8,
+        samples_per_old_class=4,
+        seed=2021,
+        device="cpu",
+    )
+    ktrainer = JCLRTrainer(kcfg, stream, output_dir=keep_dir)
+    assert ktrainer.model.extractor.use_amp is False
+    ktrainer.run()
+    assert not (keep_dir / "checkpoints" / "after_T1").exists()
+    assert not (keep_dir / "checkpoints" / "after_T2").exists()
+    assert (keep_dir / "checkpoints" / "after_T3" / "state.pt").is_file()
+    assert (keep_dir / "checkpoints" / "after_T3" / "state.sha256").is_file()

@@ -41,6 +41,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--js-temperature", type=float, default=None, help="Soft temperature inside JS divergence.")
     parser.add_argument("--head-type", type=str, default=None, help="cosine | linear.")
     parser.add_argument("--ridge-alpha", type=float, default=None, help="Ridge regularization for analytic_ridge (C8).")
+    parser.add_argument("--batch-size", type=int, default=None, help="Override prompt/align batch_size.")
+    parser.add_argument("--grad-accum-steps", type=int, default=None, help="Override grad_accum_steps.")
+    parser.add_argument("--eval-batch-size", type=int, default=None, help="Override eval/extract batch_size.")
+    parser.add_argument("--precision", type=str, default=None, help="fp32 | fp16.")
+    parser.add_argument("--keep-last-checkpoint", action="store_true", help="Prune older task checkpoints after committing latest.")
     parser.add_argument("--max-tasks", type=int, default=None, help="Optional cap on tasks (e.g. 2 or 3 for smoke).")
     parser.add_argument("--backbone-revision", type=str, default=None, help="Pinned HF model revision.")
     parser.add_argument("--allow-hub-download", action="store_true", help="Allow HF Hub download if uncached.")
@@ -108,6 +113,16 @@ def main() -> None:
         cfg.head_type = args.head_type
     if args.ridge_alpha is not None:
         cfg.ridge_alpha = float(args.ridge_alpha)
+    if args.batch_size is not None:
+        cfg.batch_size = int(args.batch_size)
+    if args.grad_accum_steps is not None:
+        cfg.grad_accum_steps = int(args.grad_accum_steps)
+    if args.eval_batch_size is not None:
+        cfg.eval_batch_size = int(args.eval_batch_size)
+    if args.precision is not None:
+        cfg.precision = args.precision
+    if args.keep_last_checkpoint:
+        cfg.keep_last_checkpoint = True
     if args.backbone_revision is not None:
         cfg.backbone_revision = args.backbone_revision
     if args.allow_hub_download:
