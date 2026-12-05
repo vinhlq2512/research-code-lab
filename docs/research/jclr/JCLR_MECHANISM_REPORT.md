@@ -217,4 +217,21 @@ Tested `epochs_prompt = 25` (`55d93aa`) against `epochs_prompt = 10` on TACRED 1
 | **`TACRED_IDQ1536_EP25_DROP03_C4`** | `25` | `paired` | **`96.60%`** | `90.27%` | `76.53%` | **`78.87%`** | `77.04%` | `77.07%` | `76.71%` | **`82.13%`** | `10.22%` | `79.17%` | `93.88%` | `17.17%` | `0.384 / 0.401` | `1.359 / 0.113` | `25.4m` |
 
 1. **Prompt Training Gain Confirmed on `C2` (`77.98%`, `Oracle@10 = 94.75%`):** Increasing `epochs_prompt` `10 -> 25` improves classifier alignment (`ce_z 0.439 -> 0.393`), raises `Oracle@10` (`94.04% -> 94.75%`), lowers `Fgt@10` (`9.27% -> 8.89%`), and reaches **`77.98%` Clean (`78.00%` Raw, `AIA = 82.02%`)** on `C2` (and peak **`AIA = 82.13%`** on `C4`).
-2. **Invariant Bottleneck & `C2` Efficiency:** Unprompted `Route@10` (`~79.8%`, `ce_q = 0.384`) is unaffected by `epochs_prompt`, leaving `~17%` routing gap on frozen BERT TACRED, while `C2` outperforms `C4` at `T10` across both `ep=10` and `ep=25` using `24.5%` less memory (`185.4` vs `245.4 MiB`). Ready for locked 5-seed `[2121..2521]` evaluation (`ADR-004`).
+2. **Invariant Bottleneck & `C2` Efficiency:** Unprompted `Route@10` (`~79.8%`, `ce_q = 0.384`) is unaffected by `epochs_prompt`, leaving `~17%` routing gap on frozen BERT TACRED, while `C2` outperforms `C4` at `T10` across both `ep=10` and `ep=25` using `24.5%` less memory (`185.4` vs `245.4 MiB`).
+
+---
+
+## 12. Phase 4a: TACRED 10-Task Locked 5-Seed Evaluation (`[2121, 2221, 2321, 2421, 2521]`, `jclr_multiseed_tacred_results.zip`, `SHA-256: 9165e35b...`)
+
+Executed `10` full 10-task TACRED runs (`C2` and `C4` across `5` independent evaluation seeds under `IDQ1536 + pz=256 orth + MLP512 dropout=0.3 + cosine LR + ls=0.05 + epochs_prompt=25 + wave_cap41`, commit `fbcb3e7`).
+
+| Variant (`n=5`) | **T10 Clean** | **T10 Raw** | Micro | **AIA** | **Fgt@10** | **Route@10** | **Oracle@10** | **NLL / ECE** | InfoMem |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **`C2` (`indep`, `g=0.1, tau=1`)** | `75.87% ± 0.69%` | `75.90% ± 0.67%` | `76.41% ± 0.93%` | `85.13% ± 1.04%` | `10.28% ± 0.62%` | **`77.91% ± 0.54%`** | `95.57% ± 1.32%` | **`1.417±0.035 / 0.131±0.007`** | **`185.4 MiB`** |
+| **`C4` (`paired`, `g=0.5, tau=3`)** | **`75.98% ± 0.40%`** | **`76.00% ± 0.39%`** | **`76.56% ± 0.61%`** | **`85.20% ± 1.16%`** | **`10.15% ± 0.51%`** | `77.86% ± 0.48%` | **`95.95% ± 1.11%`** | `1.436±0.037 / 0.136±0.013` | `245.4 MiB` |
+| **Paired Δ (`C4 − C2`)** | `+0.10% ± 0.65%` (`p=0.74`) | `+0.10% ± 0.65%` (`p=0.74`) | `+0.14% ± 0.62%` (`p=0.63`) | `+0.06% ± 0.28%` (`p=0.66`) | `-0.13% ± 0.38%` (`p=0.50`) | `-0.05% ± 0.36%` (`p=0.78`) | `+0.38% ± 0.55%` (`p=0.20`) | `+0.020 / +0.006` | `+60.0 MiB` |
+
+*(Per-seed `T10 Clean`: `C2 = [76.98, 76.05, 75.29, 75.70, 75.35]%`, `C4 = [76.41, 75.42, 75.76, 76.25, 76.05]%`.)*
+
+1. **Multi-Seed Stability Verified on TACRED (`M_raw = 0`, 100% frozen BERT):** Both `C4` (`75.98% ± 0.40%`, `AIA = 85.20%`) and `C2` (`75.87% ± 0.69%`, `AIA = 85.13%`) hold tightly around `~76%` final accuracy and `~85.2%` AIA across 5 unseen seeds, with `Oracle@10` reaching `95.57%–95.95%`.
+2. **Paired Hypothesis `H1` (`C4` vs `C2`) Verdict on TACRED (`n=5`):** `C4 − C2` averages `+0.10% ± 0.65%` (`t = 0.355, p = 0.7405`), confirming **no statistically significant accuracy advantage of paired conditional sampling over matched independent marginal replay** (`C4` reduces cross-seed spread `0.40%` vs `0.69%`, while `C2` saves `24.5%` memory). Ready for **FewRel 5-seed (`[2121..2521]`)** via `jclr_multiseed_fewrel_seed2121_2521.ipynb`.
