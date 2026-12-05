@@ -133,3 +133,21 @@ Executed `1` AMP parity smoke (`AMP_PARITY_T1T2`, `95.9s`, `88.79%`) + `4` full 
    - **4.2× Class Imbalance:** Stage 4 mixes `420` real current-task samples/class (`T10=98.66%`) against `100` synthetic samples/old class (`T1..T9=23.2%–53.6%`), strongly biasing router weights toward `T_current`.
    - **Router Capacity & Variance Loss (`align_ce_q@10 = 1.4306` vs `align_ce_z@10 = 0.0458`):** `pq=256` random projection keeps only `EVR_q=0.172` of frozen unprompted BERT `q`, and a single linear cosine head (`router_scale=10.0`, `20 epochs`) severely underfits 80 unprompted relations (unlike `WAVE-CRE`'s balanced 3-layer MLP router trained 60 epochs).
    - **Cumulative Drift:** Unbalanced current-task gradients shift old router slots across `T1..T10`, causing wide task oscillations before crashing at `T10`.
+
+---
+
+## 7. Phase 2b: Router Fix `T1..T5` Ablation (`420-Shot`, `jclr_router_fix_t5_results.zip`, `SHA-256: c0e4400d...`)
+
+Executed `4` runs up to `T5` (`40` classes, `seed=2021`, `FP16 AMP`, commit `c8d31ad`) directly comparing against `ORTH256_REL_T3_C4 @ T5` (`73.24%`).
+
+| Tag | `pq / pz` | T1 | T2 | T3 | T4 | **T5 Clean** | **AIA@5** | **Fgt@5** | **Route@5** | **Oracle@5** | **Gap@5** | `ce_q / ce_z` | **NLL / ECE** | InfoMem | Wall |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---:|
+| *(Ref Old)* `ORTH256_REL_T3_C4` | `256 / 256` | `98.48%` | `89.73%` | `88.15%` | `80.11%` | `73.24%` | — | `28.78%` | `72.31%` | `96.86%` | `23.62%` | `0.985 / 0.030` | `1.178 / 0.176` | `20.12 MiB` | — |
+| **`FIX_ORTH256_BAL_COS20`** | `256 / 256` | `98.57%` | `92.05%` | `91.67%` | `88.61%` | `85.49%` | `91.28%` | `13.00%` | `86.51%` | `97.03%` | `11.54%` | `0.365 / 0.025` | `0.707 / 0.092` | `20.12 MiB` | `11.9m` |
+| **`FIX_ORTH256_MLP512_C4`** | `256 / 256` | `98.57%` | `91.43%` | `91.87%` | `90.42%` | `88.94%` | `92.25%` | `5.74%` | `90.51%` | **`97.11%`** | `8.16%` | `0.019 / 0.022` | `0.582 / 0.064` | `20.12 MiB` | `13.4m` |
+| **`FIX_ORTH768_MLP512_C4`** | `768 / 256` | `98.57%` | `91.56%` | **`92.59%`** | **`90.98%`** | **`90.18%`** | **`92.78%`** | `5.43%` | **`91.73%`** | `96.96%` | **`6.79%`** | **`0.010 / 0.021`** | **`0.552 / 0.059`** | `80.23 MiB` | `15.4m` |
+| **`FIX_ORTH768_RIDGE_C8`** | `768 / 256` | `97.41%` | `90.67%` | `91.04%` | `89.66%` | `87.73%` | `91.30%` | **`4.62%`** | `89.60%` | `96.64%` | `8.91%` | `0.000 / 0.000` | `2.958 / 0.821` | `80.23 MiB` | `9.5m` |
+
+1. **Balancing + Scale (`+12.25%`):** Removing the `4.2×` real-vs-synthetic imbalance and setting `router_scale=20.0` + router reinit lifts `T5` from `73.24% -> 85.49%` at identical `256/256` dimensions.
+2. **Nonlinear Router MLP (`+15.70%` at `256/256`):** Adding the 2-layer `512-d` MLP trunk collapses Stage-4 router cross-entropy (`0.365 -> 0.019`), reaching `88.94%` (`Fgt@5 = 5.74%`) at `20.12 MiB` (`T5`).
+3. **Expanding `pq=768, pz=256` (`90.18%` at `T5`):** Preserving `50%` unprompted query variance reaches **`90.18%` Clean (`+16.94%`)**, `91.73%` `Route@5`, and `5.43%` `Fgt@5` (`T5` per-task: `91.34 / 81.52 / 93.30 / 91.96 / 92.77%`). Ready for Cell 5 full 10-task confirmation (`C4` vs `C2` vs `C8`).

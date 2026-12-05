@@ -93,10 +93,20 @@ experiments:
 
   JCLR-ROUTER-FIX-ABLATION:
     title: "Router bottleneck fix (balanced Stage 4 + MLP/scale + pq=256/768 + C8 Ridge, FewRel 420-shot)"
-    status: pending_colab_gpu
+    status: verified_t5_pending_t10
     config: configs/jclr/track_b/jclr_c4_fewrel_10task_seed2021.yaml
     notebook: notebooks/jclr_router_fix_ablation_seed2021.ipynb
-    max_tasks: 10
+    bundle_t5_sha256: c0e4400d74a0606a007cdc22716a507001b711ab3b29c14036e9a18a19cccabd
+    max_tasks_verified: 5
+    key_results_t5:
+      FIX_ORTH768_MLP512_C4_t5: 0.9018
+      FIX_ORTH768_MLP512_C4_route5: 0.9173
+      FIX_ORTH768_MLP512_C4_fgt5: 0.0543
+      FIX_ORTH768_MLP512_C4_aia5: 0.9278
+      FIX_ORTH256_MLP512_C4_t5: 0.8894
+      FIX_ORTH256_BAL_COS20_t5: 0.8549
+      FIX_ORTH768_RIDGE_C8_t5: 0.8773
+      prev_ORTH256_REL_T3_C4_t5: 0.7324
 
   JCLR-C0:
     title: "No replay control (gamma=0.0)"
