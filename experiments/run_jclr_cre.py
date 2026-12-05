@@ -41,6 +41,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--js-temperature", type=float, default=None, help="Soft temperature inside JS divergence.")
     parser.add_argument("--head-type", type=str, default=None, help="cosine | linear.")
     parser.add_argument("--ridge-alpha", type=float, default=None, help="Ridge regularization for analytic_ridge (C8).")
+    parser.add_argument("--router-scale", type=float, default=None, help="Cosine logit scale for router head.")
+    parser.add_argument("--classifier-scale", type=float, default=None, help="Cosine logit scale for classifier head.")
+    parser.add_argument("--samples-per-old-class", type=int, default=None, help="Synthetic replay samples drawn per old class.")
+    parser.add_argument("--router-hidden-dim", type=int, default=None, help="Optional 2-layer MLP hidden dim for router.")
+    parser.add_argument("--balance-align-classes", action="store_true", help="Match old/current per-class sample counts in Stage 4.")
+    parser.add_argument("--reinit-router-on-align", action="store_true", help="Reset router weights cleanly before Stage 4.")
+    parser.add_argument("--align-batch-size", type=int, default=None, help="Optional Stage-4 feature alignment batch size.")
     parser.add_argument("--batch-size", type=int, default=None, help="Override prompt/align batch_size.")
     parser.add_argument("--grad-accum-steps", type=int, default=None, help="Override grad_accum_steps.")
     parser.add_argument("--eval-batch-size", type=int, default=None, help="Override eval/extract batch_size.")
@@ -113,6 +120,20 @@ def main() -> None:
         cfg.head_type = args.head_type
     if args.ridge_alpha is not None:
         cfg.ridge_alpha = float(args.ridge_alpha)
+    if args.router_scale is not None:
+        cfg.router_scale = float(args.router_scale)
+    if args.classifier_scale is not None:
+        cfg.classifier_scale = float(args.classifier_scale)
+    if args.samples_per_old_class is not None:
+        cfg.samples_per_old_class = int(args.samples_per_old_class)
+    if args.router_hidden_dim is not None:
+        cfg.router_hidden_dim = int(args.router_hidden_dim)
+    if args.balance_align_classes:
+        cfg.balance_align_classes = True
+    if args.reinit_router_on_align:
+        cfg.reinit_router_on_align = True
+    if args.align_batch_size is not None:
+        cfg.align_batch_size = int(args.align_batch_size)
     if args.batch_size is not None:
         cfg.batch_size = int(args.batch_size)
     if args.grad_accum_steps is not None:

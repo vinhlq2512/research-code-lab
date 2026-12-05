@@ -154,3 +154,49 @@ def test_i01_u17_u18_tiny_3task_pipeline_resume_and_controls(tmp_path: Path) -> 
     assert not (keep_dir / "checkpoints" / "after_T2").exists()
     assert (keep_dir / "checkpoints" / "after_T3" / "state.pt").is_file()
     assert (keep_dir / "checkpoints" / "after_T3" / "state.sha256").is_file()
+
+
+def test_router_fix_balance_mlp_reinit_and_resume(tmp_path: Path) -> None:
+    stream = build_synthetic_track_b_stream(num_tasks=3, rels_per_task=2, train_per_rel=6, val_per_rel=2, test_per_rel=3)
+    with pytest.raises(ValueError, match="analytic_ridge"):
+        JCLRConfig(replay_mode="analytic_ridge", router_hidden_dim=16).validate()
+
+    cfg = JCLRConfig(
+        variant="ROUTER_FIX_C4",
+        backbone="synthetic_tiny",
+        pq=8,
+        pz=8,
+        projection_mode="orthonormal_random",
+        prompt_length=4,
+        max_seq_len=32,
+        replay_mode="paired_conditional",
+        router_granularity="relation_logsumexp",
+        router_scale=20.0,
+        router_hidden_dim=16,
+        balance_align_classes=True,
+        reinit_router_on_align=True,
+        align_batch_size=8,
+        gamma=0.5,
+        js_temperature=3.0,
+        epochs_prompt=2,
+        epochs_align=3,
+        batch_size=4,
+        eval_batch_size=8,
+        samples_per_old_class=10,
+        seed=2021,
+        device="cpu",
+    )
+    out_dir = tmp_path / "ROUTER_FIX_C4"
+    trainer = JCLRTrainer(cfg, stream, output_dir=out_dir)
+    bal = trainer._balanced_current_indices(torch.tensor([2, 2, 3]), target_n=5)
+    assert bal.numel() == 10
+    res = trainer.run()
+    assert len(res["metrics_summary"]["accuracy_matrix"]) == 3
+    assert trainer.model.router.hidden_dim == 16
+    assert trainer.model.router.feat_dim == 16
+
+    ckpt_t1 = out_dir / "checkpoints" / "after_T1" / "state.pt"
+    trainer_res = JCLRTrainer(cfg, stream, output_dir=tmp_path / "ROUTER_FIX_RESUMED")
+    res_cont = trainer_res.run(resume_from=ckpt_t1)
+    assert res_cont["metrics_summary"]["final_macro"] == pytest.approx(res["metrics_summary"]["final_macro"])
+    assert res_cont["metrics_summary"]["aia"] == pytest.approx(res["metrics_summary"]["aia"])

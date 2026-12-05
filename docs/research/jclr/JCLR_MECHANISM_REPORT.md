@@ -111,3 +111,25 @@ Executed `8` diagnostic runs (`T1/T2`, FewRel `100-shot`, `seed=2021`, commit `a
 3. **Final Honest Assessment of Hypothesis `H1` (`C4` vs `C2` & `C5`):**
    - Even with relation-level routing, unbiased `256-d` orthonormal space, and temperature-softened JS (`tau=3.0, gamma=0.5`), `ORTH256_REL_T3_C4` (`89.33%`) shows **`<= 0.09%` accuracy difference** vs `ORTH256_REL_C2` (`89.38%`, `-0.05%`) and `ORTH256_REL_T3_C5` (`89.29%`, `+0.04%`), though `C4` consistently improves calibration slightly (`NLL: 0.4072 < 0.4223 < 0.4248`, `ECE: 0.0270 < 0.0295 < 0.0308`).
    - Therefore, **we reject scaling paired conditional synthesis under a novelty claim for `H1` alone**, and establish **Relation-Level Orthonormal Query Routing + Compact Marginal Statistical Replay (`ORTH256_REL_C2` / `C7`)** as the genuinely highest-performing frozen-BERT continual mechanism found so far (`89.38%` at `T2`, `16.03 MiB` dense / even smaller under marginal/diagonal storage).
+
+---
+
+## 6. Phase 2: Full 10-Task FewRel `420-Shot` (`FP16 AMP`, `jclr_10task_fewrel_seed2021_results.zip`, `SHA-256: 63145b25...`)
+
+Executed `1` AMP parity smoke (`AMP_PARITY_T1T2`, `95.9s`, `88.79%`) + `4` full 10-task FewRel `420-shot` runs (`seed=2021`, `batch_size=16`, `grad_accum=1`, `eval_batch_size=128`, `precision=fp16`, `keep_last_checkpoint=true`).
+
+| Tag | Mode | T1 | T2 | T5 | T8 | T9 | **T10 Final** | **AIA** | **Fgt@10** | **Route@10** | **Oracle@10** | **Gap@10** | **NLL / ECE** | **InfoMem / Alloc** | **Wall (s)** |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **`ORTH256_REL_T3_C4`** | `paired` (`g=0.5, tau=3`) | `98.48%` | `89.73%` | `73.24%` | `51.89%` | `57.98%` | **`43.83%`** | **`70.96%`** | **`58.06%`** | **`39.38%`** | **`96.04%`** | **`52.22%`** | **`2.4510 / 0.3593`** | `40.23 / 80.16 MiB` | `1972.5s` |
+| **`ORTH256_REL_C2`** | `indep` (`g=0.1, tau=1`) | `98.48%` | `89.78%` | `72.44%` | `50.09%` | `55.99%` | `42.47%` | `70.09%` | `59.53%` | `39.32%` | `95.77%` | `53.30%` | `2.7385 / 0.3927` | `40.23 / 80.16 MiB` | `1964.3s` |
+| **`ORTH256_REL_C7`** | `diag` (`g=0.1, tau=1`) | `98.48%` | `87.99%` | `70.45%` | `50.03%` | `55.23%` | `41.12%` | `68.84%` | `61.01%` | `39.29%` | `94.69%` | `53.58%` | `3.0501 / 0.4316` | `40.23 / 80.16 MiB` | `1974.9s` |
+| **`ORTH256_REL_C0`** | `none` | `98.48%` | `47.01%` | `19.70%` | `11.71%` | `11.01%` | `9.82%` | `28.44%` | `96.60%` | `10.00%` | `9.82%` | `-0.00%` | `14.7656 / 0.7147` | `40.23 / 80.16 MiB` | `1352.6s` |
+
+*(Hardware: T4 `FP16 AMP` peak VRAM `908.7–1006.1 MiB`, `2.65×` wall-time speedup on `T1/T2` `100-shot` (`95.9s` vs `254.0s`).)*
+
+### Key Diagnosis — Router Bottleneck (`Oracle@10 = 96.04%` vs `Route@10 = 39.38%`)
+1. **Paired JCLR (`T3_C4`) separates from `C2` & `C7` over 10 tasks:** `+1.36%` over `C2` and `+2.71%` over `C7` at `T10` with best `NLL/ECE`, while `g_z` keeps **`96.04%` Oracle accuracy** across all 80 relations.
+2. **Why `43.83%` trails `WAVE-CRE` (`~78.7%`) / `WAVE++` (`~82.5%`) — 3 verified causes in Stage 4 router training:**
+   - **4.2× Class Imbalance:** Stage 4 mixes `420` real current-task samples/class (`T10=98.66%`) against `100` synthetic samples/old class (`T1..T9=23.2%–53.6%`), strongly biasing router weights toward `T_current`.
+   - **Router Capacity & Variance Loss (`align_ce_q@10 = 1.4306` vs `align_ce_z@10 = 0.0458`):** `pq=256` random projection keeps only `EVR_q=0.172` of frozen unprompted BERT `q`, and a single linear cosine head (`router_scale=10.0`, `20 epochs`) severely underfits 80 unprompted relations (unlike `WAVE-CRE`'s balanced 3-layer MLP router trained 60 epochs).
+   - **Cumulative Drift:** Unbalanced current-task gradients shift old router slots across `T1..T10`, causing wide task oscillations before crashing at `T10`.

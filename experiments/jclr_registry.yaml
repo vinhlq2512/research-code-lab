@@ -72,9 +72,30 @@ experiments:
 
   JCLR-PHASE2-FEWREL-10TASK:
     title: "FewRel 10-task full (420-shot, seed=2021, FP16 AMP + ORTH256_REL C2/C7/C4/C0)"
-    status: pending_colab_gpu
+    status: verified_completed_router_bottleneck
     config: configs/jclr/track_b/jclr_c2_fewrel_10task_seed2021.yaml
     notebook: notebooks/jclr_phase2_fewrel_10task_seed2021.ipynb
+    bundle_sha256: 63145b250e4af99c614db0b487fea7afe36b22c9d808d6fdf812bd9fb7aa6e04
+    max_tasks: 10
+    key_results:
+      AMP_PARITY_T1T2_t2: 0.8879
+      AMP_PARITY_T1T2_wall_sec: 95.89
+      ORTH256_REL_T3_C4_t10: 0.4383
+      ORTH256_REL_T3_C4_aia: 0.7096
+      ORTH256_REL_T3_C4_route10: 0.3938
+      ORTH256_REL_T3_C4_oracle10: 0.9604
+      ORTH256_REL_T3_C4_gap10: 0.5222
+      ORTH256_REL_C2_t10: 0.4247
+      ORTH256_REL_C7_t10: 0.4112
+      ORTH256_REL_C0_t10: 0.0982
+      info_bytes_80classes_mib: 40.23
+      peak_allocated_mib: 1006.1
+
+  JCLR-ROUTER-FIX-ABLATION:
+    title: "Router bottleneck fix (balanced Stage 4 + MLP/scale + pq=256/768 + C8 Ridge, FewRel 420-shot)"
+    status: pending_colab_gpu
+    config: configs/jclr/track_b/jclr_c4_fewrel_10task_seed2021.yaml
+    notebook: notebooks/jclr_router_fix_ablation_seed2021.ipynb
     max_tasks: 10
 
   JCLR-C0:

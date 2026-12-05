@@ -221,6 +221,24 @@ class JCLRTrainer:
         self.model.router.set_analytic_solution(sol_q[:pq].T.float(), sol_q[pq].float())
         return {"align_total": 0.0, "align_ce_z": 0.0, "align_ce_q": 0.0, "align_js": 0.0, "analytic_ridge": 1.0}
 
+    def _balanced_current_indices(self, cur_y_slots: torch.Tensor, target_n: int) -> torch.Tensor:
+        """Return class-balanced current-task sample indices targeting target_n per class."""
+        by_cls: dict[int, list[int]] = {}
+        for idx, slot in enumerate(cur_y_slots.tolist()):
+            by_cls.setdefault(int(slot), []).append(idx)
+        chosen: list[torch.Tensor] = []
+        for slot in sorted(by_cls):
+            base = torch.tensor(by_cls[slot], dtype=torch.long)
+            if base.numel() == target_n:
+                chosen.append(base)
+            elif base.numel() > target_n:
+                perm = torch.randperm(base.numel(), generator=self.replay_rng)[:target_n]
+                chosen.append(base[perm])
+            else:
+                extra = torch.randint(0, base.numel(), (target_n - base.numel(),), generator=self.replay_rng)
+                chosen.append(torch.cat([base, base[extra]], dim=0))
+        return torch.cat(chosen, dim=0) if chosen else torch.empty(0, dtype=torch.long)
+
     def _align_heads(
         self,
         *,
@@ -239,6 +257,8 @@ class JCLRTrainer:
         self.model.prompt_pool.freeze_all()
         self.model.router.set_old_trainable(True)
         self.model.classifier.set_old_trainable(True)
+        if cfg.reinit_router_on_align:
+            self.model.router.reinit_parameters()
 
         head_params = list(self.model.router.parameters()) + list(self.model.classifier.parameters())
         opt = torch.optim.AdamW(head_params, lr=cfg.lr_head, weight_decay=cfg.weight_decay)
@@ -255,31 +275,47 @@ class JCLRTrainer:
 
         cur_a_cpu = cur_a.detach().cpu()
         cur_b_cpu = cur_b.detach().cpu()
+        cur_class_counts = torch.bincount(cur_y_slots).tolist() if cur_y_slots.numel() > 0 else []
+        max_cur_count = max(cur_class_counts) if cur_class_counts else 0
+        target_per_class = (
+            max(int(cfg.samples_per_old_class), max_cur_count)
+            if (cfg.balance_align_classes and sampler is not None)
+            else int(cfg.samples_per_old_class)
+        )
+        bs = max(1, int(cfg.align_batch_size if cfg.align_batch_size is not None else cfg.batch_size))
         last_stats = {"align_total": 0.0, "align_ce_z": 0.0, "align_ce_q": 0.0, "align_js": 0.0}
 
         for epoch in range(int(cfg.epochs_align)):
+            if cfg.balance_align_classes and cur_a_cpu.size(0) > 0 and max_cur_count > 0:
+                cur_idx = self._balanced_current_indices(cur_y_slots, target_per_class if sampler is not None else max_cur_count)
+                ep_cur_a = cur_a_cpu[cur_idx]
+                ep_cur_b = cur_b_cpu[cur_idx]
+                ep_cur_y = cur_y_slots[cur_idx]
+                ep_cur_r = cur_r_slots[cur_idx]
+            else:
+                ep_cur_a, ep_cur_b, ep_cur_y, ep_cur_r = cur_a_cpu, cur_b_cpu, cur_y_slots, cur_r_slots
+
             # Sample fresh synthetic old features each epoch (ephemeral draw set; discarded cleanly)
             if sampler is not None:
                 syn = sampler.sample(
                     old_classes,
-                    n_per_class=int(cfg.samples_per_old_class),
+                    n_per_class=target_per_class,
                     mode=cfg.replay_mode,
                     generator=self.replay_rng,
                     shuffle_generator=self.shuffle_rng,
                 )
                 syn_y_slots = self.model.classifier.class_ids_to_slots(syn.y)
                 syn_r_slots = torch.tensor([route_id_to_slot[int(x.item())] for x in syn.routes], dtype=torch.long)
-                all_a = torch.cat([cur_a_cpu, syn.a], dim=0)
-                all_b = torch.cat([cur_b_cpu, syn.b], dim=0)
-                all_y = torch.cat([cur_y_slots, syn_y_slots], dim=0)
-                all_r = torch.cat([cur_r_slots, syn_r_slots], dim=0)
-                is_rep = torch.cat([torch.zeros(cur_a_cpu.size(0), dtype=torch.bool), torch.ones(syn.a.size(0), dtype=torch.bool)])
+                all_a = torch.cat([ep_cur_a, syn.a], dim=0)
+                all_b = torch.cat([ep_cur_b, syn.b], dim=0)
+                all_y = torch.cat([ep_cur_y, syn_y_slots], dim=0)
+                all_r = torch.cat([ep_cur_r, syn_r_slots], dim=0)
+                is_rep = torch.cat([torch.zeros(ep_cur_a.size(0), dtype=torch.bool), torch.ones(syn.a.size(0), dtype=torch.bool)])
             else:
-                all_a, all_b, all_y, all_r = cur_a_cpu, cur_b_cpu, cur_y_slots, cur_r_slots
-                is_rep = torch.zeros(cur_a_cpu.size(0), dtype=torch.bool)
+                all_a, all_b, all_y, all_r = ep_cur_a, ep_cur_b, ep_cur_y, ep_cur_r
+                is_rep = torch.zeros(ep_cur_a.size(0), dtype=torch.bool)
 
             perm = torch.randperm(all_a.size(0), generator=self.replay_rng)
-            bs = max(1, int(cfg.batch_size))
             ep_tot, ep_cz, ep_cq, ep_js, steps = 0.0, 0.0, 0.0, 0.0, 0
             for st in range(0, perm.numel(), bs):
                 idx = perm[st : st + bs]

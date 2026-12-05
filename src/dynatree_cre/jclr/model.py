@@ -70,6 +70,10 @@ class JCLRConfig:
     num_tasks: int = 10
     clean_eval_only: bool = True
     keep_last_checkpoint: bool = False
+    router_hidden_dim: int = 0
+    balance_align_classes: bool = False
+    reinit_router_on_align: bool = False
+    align_batch_size: int | None = None
 
     def validate(self) -> None:
         valid_proj = ("fixed_t1_pca", "orthonormal_random", "identity")
@@ -105,6 +109,12 @@ class JCLRConfig:
             raise ValueError(f"Unsupported precision: {self.precision}")
         if int(self.pq) <= 0 or int(self.pz) <= 0 or int(self.prompt_length) <= 0:
             raise ValueError("pq, pz, prompt_length must be positive.")
+        if int(self.router_hidden_dim) < 0:
+            raise ValueError("router_hidden_dim must be non-negative.")
+        if self.replay_mode == "analytic_ridge" and int(self.router_hidden_dim) > 0:
+            raise ValueError("analytic_ridge requires router_hidden_dim == 0.")
+        if self.align_batch_size is not None and int(self.align_batch_size) <= 0:
+            raise ValueError("align_batch_size must be positive when specified.")
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -297,19 +307,35 @@ class JCLRFlatPromptPool(nn.Module):
 
 
 class ExpandableHead(nn.Module):
-    """Expandable cosine or linear head with separate old/current rows for selective freezing."""
+    """Expandable cosine or linear head with optional MLP trunk and selective freezing."""
 
-    def __init__(self, in_dim: int, *, head_type: str = "cosine", scale: float = 20.0) -> None:
+    def __init__(self, in_dim: int, *, head_type: str = "cosine", scale: float = 20.0, hidden_dim: int = 0) -> None:
         super().__init__()
         self.in_dim = int(in_dim)
         self.head_type = str(head_type)
         self.scale = float(scale)
+        self.hidden_dim = int(hidden_dim)
+        self.feat_dim = self.hidden_dim if self.hidden_dim > 0 else self.in_dim
+        self.trunk: nn.Module = self._build_trunk(self.in_dim, self.hidden_dim)
         self.seen_ids: list[int] = []
         self.id_to_slot: dict[int, int] = {}
-        self.old_weights = nn.Parameter(torch.empty(0, self.in_dim))
-        self.current_weights = nn.Parameter(torch.empty(0, self.in_dim))
+        self.old_weights = nn.Parameter(torch.empty(0, self.feat_dim))
+        self.current_weights = nn.Parameter(torch.empty(0, self.feat_dim))
         self.old_bias = nn.Parameter(torch.empty(0))
         self.current_bias = nn.Parameter(torch.empty(0))
+
+    @staticmethod
+    def _build_trunk(in_dim: int, hidden_dim: int) -> nn.Module:
+        if hidden_dim <= 0:
+            return nn.Identity()
+        return nn.Sequential(
+            nn.Linear(in_dim, hidden_dim),
+            nn.LayerNorm(hidden_dim),
+            nn.GELU(),
+            nn.Linear(hidden_dim, hidden_dim),
+            nn.LayerNorm(hidden_dim),
+            nn.GELU(),
+        )
 
     @property
     def num_seen(self) -> int:
@@ -319,14 +345,31 @@ class ExpandableHead(nn.Module):
         """Reset all weights when transitioning from warmup to projected space on T1."""
         dev = self.old_weights.device
         self.in_dim = int(new_dim)
+        self.feat_dim = self.hidden_dim if self.hidden_dim > 0 else self.in_dim
+        self.trunk = self._build_trunk(self.in_dim, self.hidden_dim).to(dev)
         n_cur = self.current_weights.size(0)
         n_old = self.old_weights.size(0)
-        self.old_weights = nn.Parameter(torch.empty(n_old, self.in_dim, device=dev))
-        self.current_weights = nn.Parameter(torch.empty(n_cur, self.in_dim, device=dev))
+        self.old_weights = nn.Parameter(torch.empty(n_old, self.feat_dim, device=dev))
+        self.current_weights = nn.Parameter(torch.empty(n_cur, self.feat_dim, device=dev))
         if n_old > 0:
             nn.init.normal_(self.old_weights, mean=0.0, std=0.02)
         if n_cur > 0:
             nn.init.normal_(self.current_weights, mean=0.0, std=0.02)
+
+    @torch.no_grad()
+    def reinit_parameters(self) -> None:
+        """Reset trunk and all prototype rows cleanly before balanced joint fitting."""
+        for mod in self.trunk.modules():
+            if mod is not self.trunk and hasattr(mod, "reset_parameters"):
+                mod.reset_parameters()
+        if self.old_weights.numel() > 0:
+            nn.init.normal_(self.old_weights, mean=0.0, std=0.02)
+        if self.current_weights.numel() > 0:
+            nn.init.normal_(self.current_weights, mean=0.0, std=0.02)
+        if self.old_bias.numel() > 0:
+            self.old_bias.zero_()
+        if self.current_bias.numel() > 0:
+            self.current_bias.zero_()
 
     def expand(self, new_ids: Sequence[int]) -> None:
         ordered = sorted(int(i) for i in new_ids)
@@ -338,7 +381,7 @@ class ExpandableHead(nn.Module):
             if self.current_weights.numel() > 0:
                 self.old_weights = nn.Parameter(torch.cat([self.old_weights.detach(), self.current_weights.detach()], dim=0))
                 self.old_bias = nn.Parameter(torch.cat([self.old_bias.detach(), self.current_bias.detach()], dim=0))
-            w_new = torch.empty(len(ordered), self.in_dim, device=dev)
+            w_new = torch.empty(len(ordered), self.feat_dim, device=dev)
             nn.init.normal_(w_new, mean=0.0, std=0.02)
             self.current_weights = nn.Parameter(w_new)
             self.current_bias = nn.Parameter(torch.zeros(len(ordered), device=dev))
@@ -360,16 +403,18 @@ class ExpandableHead(nn.Module):
     def all_weights(self) -> torch.Tensor:
         parts = [p for p in (self.old_weights, self.current_weights) if p.numel() > 0]
         if not parts:
-            return torch.empty(0, self.in_dim, device=self.old_weights.device)
+            return torch.empty(0, self.feat_dim, device=self.old_weights.device)
         return torch.cat(parts, dim=0)
 
     @torch.no_grad()
     def set_analytic_solution(self, weights: torch.Tensor, bias: torch.Tensor) -> None:
         """Load closed-form Ridge weights [seen, in_dim] & bias [seen] across old/current slices."""
+        if self.hidden_dim > 0:
+            raise ValueError("Closed-form analytic solution requires hidden_dim == 0.")
         n_old = self.old_weights.size(0)
         n_cur = self.current_weights.size(0)
-        if weights.shape != (n_old + n_cur, self.in_dim) or bias.shape != (n_old + n_cur,):
-            raise ValueError(f"Analytic shape mismatch: expected ({n_old + n_cur}, {self.in_dim}), got {tuple(weights.shape)}.")
+        if weights.shape != (n_old + n_cur, self.feat_dim) or bias.shape != (n_old + n_cur,):
+            raise ValueError(f"Analytic shape mismatch: expected ({n_old + n_cur}, {self.feat_dim}), got {tuple(weights.shape)}.")
         dev = self.current_weights.device
         w = weights.to(device=dev, dtype=self.current_weights.dtype)
         b = bias.to(device=dev, dtype=self.current_bias.dtype)
@@ -384,25 +429,35 @@ class ExpandableHead(nn.Module):
         w = self.all_weights()
         if w.size(0) == 0:
             raise RuntimeError("ExpandableHead has no classes.")
+        h = self.trunk(x)
         if self.head_type == "cosine":
-            xn = F.normalize(x, p=2, dim=-1, eps=1e-12)
+            hn = F.normalize(h, p=2, dim=-1, eps=1e-12)
             wn = F.normalize(w, p=2, dim=-1, eps=1e-12)
-            return self.scale * (xn @ wn.T)
+            return self.scale * (hn @ wn.T)
         b_parts = [p for p in (self.old_bias, self.current_bias) if p.numel() > 0]
         bias = torch.cat(b_parts, dim=0)
-        return x @ w.T + bias
+        return h @ w.T + bias
 
     def metadata(self) -> dict[str, Any]:
-        return {"in_dim": self.in_dim, "seen_ids": list(self.seen_ids), "old_n": self.old_weights.size(0), "cur_n": self.current_weights.size(0)}
+        return {
+            "in_dim": self.in_dim,
+            "hidden_dim": self.hidden_dim,
+            "seen_ids": list(self.seen_ids),
+            "old_n": self.old_weights.size(0),
+            "cur_n": self.current_weights.size(0),
+        }
 
     def restore_from(self, meta: dict[str, Any], state_dict: dict[str, Any]) -> None:
         dev = self.old_weights.device
         self.in_dim = int(meta["in_dim"])
+        self.hidden_dim = int(meta.get("hidden_dim", 0))
+        self.feat_dim = self.hidden_dim if self.hidden_dim > 0 else self.in_dim
+        self.trunk = self._build_trunk(self.in_dim, self.hidden_dim).to(dev)
         self.seen_ids = [int(i) for i in meta["seen_ids"]]
         self.id_to_slot = {cid: idx for idx, cid in enumerate(self.seen_ids)}
         old_n, cur_n = int(meta["old_n"]), int(meta["cur_n"])
-        self.old_weights = nn.Parameter(torch.empty(old_n, self.in_dim, device=dev))
-        self.current_weights = nn.Parameter(torch.empty(cur_n, self.in_dim, device=dev))
+        self.old_weights = nn.Parameter(torch.empty(old_n, self.feat_dim, device=dev))
+        self.current_weights = nn.Parameter(torch.empty(cur_n, self.feat_dim, device=dev))
         self.old_bias = nn.Parameter(torch.empty(old_n, device=dev))
         self.current_bias = nn.Parameter(torch.empty(cur_n, device=dev))
         self.load_state_dict(state_dict, strict=True)
@@ -442,7 +497,12 @@ class JCLRModel(nn.Module):
         # On T1 before projection fit, fixed_t1_pca warms up in dz; once frozen it operates strictly in (pq, pz)
         init_q_dim = config.pq if self.projection.frozen else self.extractor.dq
         init_z_dim = config.pz if self.projection.frozen else self.extractor.dz
-        self.router = ExpandableHead(init_q_dim, head_type=config.head_type, scale=config.router_scale).to(self.device)
+        self.router = ExpandableHead(
+            init_q_dim,
+            head_type=config.head_type,
+            scale=config.router_scale,
+            hidden_dim=config.router_hidden_dim,
+        ).to(self.device)
         self.classifier = ExpandableHead(init_z_dim, head_type=config.head_type, scale=config.classifier_scale).to(self.device)
         self.class_to_route: dict[int, int] = {}
 
