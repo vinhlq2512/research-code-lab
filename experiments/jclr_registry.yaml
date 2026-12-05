@@ -126,9 +126,34 @@ experiments:
 
   JCLR-ROUTER-OPT-10TASK:
     title: "Light router regularization (dropout=0.3 + cosine LR + ls=0.05) + full-query pq=1536 (FewRel 10-task)"
-    status: pending_colab_gpu
+    status: verified_completed_10task
     config: configs/jclr/track_b/jclr_c4_fewrel_10task_seed2021.yaml
     notebook: notebooks/jclr_router_opt_10task_seed2021.ipynb
+    bundle_sha256: 030f54b67c2fbc2057cf0a1aecc303e70c0dcb301d29f90cbabc72687c136957
+    max_tasks: 10
+    key_results:
+      OPT_IDQ1536_DROP03_C4_T10_t10: 0.8453
+      OPT_IDQ1536_DROP03_C4_T10_aia: 0.9040
+      OPT_IDQ1536_DROP03_C4_T10_fgt10: 0.0761
+      OPT_IDQ1536_DROP03_C4_T10_route10: 0.8636
+      OPT_IDQ1536_DROP03_C4_T10_oracle10: 0.9627
+      OPT_IDQ1536_DROP03_C4_T10_gap10: 0.1175
+      OPT_IDQ1536_DROP03_C4_T10_nll: 0.8619
+      OPT_IDQ1536_DROP03_C4_T10_ece: 0.0460
+      OPT_IDQ1536_DROP03_C2_T10_t10: 0.8452
+      OPT_IDQ1536_DROP03_C2_T10_aia: 0.9038
+      OPT_ORTH768_DROP03_C4_T10_t10: 0.8378
+      OPT_ORTH768_DROP03_C4_T10_aia: 0.8995
+      OPT_ORTH768_DROP03_C4_T10_fgt10: 0.0815
+      OPT_ORTH768_DROP03_C4_T10_route10: 0.8559
+      OPT_ORTH768_DROP03_C4_T10_ece: 0.0519
+      peak_allocated_mib: 1013.9
+
+  JCLR-TACRED-10TASK:
+    title: "TACRED 10-task Full (40 rels, wave_cap41, balanced MLP dropout=0.3 + cosine LR + ls=0.05)"
+    status: pending_colab_gpu
+    config: configs/jclr/track_b/jclr_c4_tacred_100shot_seed2021.yaml
+    notebook: notebooks/jclr_tacred_10task_seed2021.ipynb
     max_tasks: 10
 
   JCLR-C0:
