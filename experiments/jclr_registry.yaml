@@ -151,10 +151,28 @@ experiments:
 
   JCLR-TACRED-10TASK:
     title: "TACRED 10-task Full (40 rels, wave_cap41, balanced MLP dropout=0.3 + cosine LR + ls=0.05)"
-    status: pending_colab_gpu
+    status: verified_completed_10task
     config: configs/jclr/track_b/jclr_c4_tacred_100shot_seed2021.yaml
     notebook: notebooks/jclr_tacred_10task_seed2021.ipynb
+    bundle_sha256: 746dccfc77ef803c258c51159947a141c161a6b9d088dac918ca1e60db519837
     max_tasks: 10
+    key_results:
+      TACRED_IDQ1536_DROP03_C2_t10_clean: 0.7766
+      TACRED_IDQ1536_DROP03_C2_t10_raw: 0.7768
+      TACRED_IDQ1536_DROP03_C2_t10_micro: 0.7742
+      TACRED_IDQ1536_DROP03_C2_aia: 0.8181
+      TACRED_IDQ1536_DROP03_C2_fgt10: 0.0927
+      TACRED_IDQ1536_DROP03_C2_route10: 0.7997
+      TACRED_IDQ1536_DROP03_C2_oracle10: 0.9404
+      TACRED_IDQ1536_DROP03_C2_nll: 1.1844
+      TACRED_IDQ1536_DROP03_C2_ece: 0.0816
+      TACRED_IDQ1536_DROP03_C4_t10_clean: 0.7737
+      TACRED_IDQ1536_DROP03_C4_t10_raw: 0.7739
+      TACRED_IDQ1536_DROP03_C4_aia: 0.8146
+      TACRED_ORTH768_DROP03_C4_t10_clean: 0.7663
+      TACRED_ORTH768_DROP03_C4_aia: 0.8044
+      TACRED_IDQ1536_C0_t10_clean: 0.0916
+      peak_allocated_mib: 1681.9
 
   JCLR-C0:
     title: "No replay control (gamma=0.0)"

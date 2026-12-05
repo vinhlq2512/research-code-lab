@@ -186,3 +186,20 @@ Added `router_dropout=0.3`, `align_lr_schedule=cosine`, and `ce_label_smoothing=
 1. **Regularization Alone Exceeds `WAVE++` Benchmark at `pq=768` (`+1.55%` over prior fix):** `OPT_ORTH768_DROP03_C4_T10` improves `T10` from `82.23% -> 83.78%`, `AIA` to `89.95%`, cuts forgetting to `8.15%`, and halves `ECE` (`0.1169 -> 0.0519`) at zero extra memory.
 2. **Full-Query `pq=1536` Peaks at `84.53%` (`AIA = 90.40%`, `T1..T10` per-task `78.57%–92.58%`):** Preserving 100% unprompted query information achieves `84.53%` (`+5.83%` over `WAVE-CRE ~78.7%`, `+2.03%` over `WAVE++ ~82.5%` on `seed=2021`) with `1013.9 MiB` T4 peak VRAM (`M_raw = 0`).
 3. **Final Honest Finding on `C4` vs `C2`:** Once router overfitting is regularized (`OPT_IDQ1536_DROP03`), `C4` (`84.53%`, `NLL=0.8619`) and `C2` (`84.52%`, `NLL=0.8714`) perform virtually identically — demonstrating that compact `independent_marginal` statistics match `paired_conditional` accuracy while using `24%–37%` less information-bearing memory (`370.8` vs `490.8 MiB` at `pq=1536`, `100.5` vs `160.5 MiB` at `pq=768`). Ready to transition to **`TACRED` 10-task** (`jclr_tacred_10task_seed2021.ipynb`).
+
+---
+
+## 10. Phase 3: TACRED 10-Task Full (`40` Positive Relations, `wave_cap41`, `jclr_tacred_10task_seed2021_results.zip`, `SHA-256: 746dccfc...`)
+
+Executed `4` full 10-task TACRED runs (`train_shot=full`, `seed=2021`, `epochs_prompt=10`, `epochs_align=60`, `FP16 AMP`, commit `6a6e2d4`).
+
+| Tag | `pq / pz` | Mode (`g / tau`) | T1 | T2 | T5 | T8 | T9 | **T10 Clean** | T10 Raw | Micro | **AIA** | **Fgt@10** | **Route@10** | **Oracle@10** | **Gap@10** | **NLL / ECE** | Info / Indep (`Alloc`) | Wall |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| **`TACRED_IDQ1536_DROP03_C2`** | `1536 id / 256` | `indep (0.1/1)` | `95.92%` | **`90.27%`** | **`76.47%`** | **`77.66%`** | `77.92%` | **`77.66%`** | **`77.68%`** | **`77.42%`** | **`81.81%`** | **`9.27%`** | **`79.97%`** | **`94.04%`** | `16.61%` | **`1.184 / 0.082`** | `245.4 / 185.4` (`490.3`) MiB | `18.6m` |
+| **`TACRED_IDQ1536_DROP03_C4`** | `1536 id / 256` | `paired (0.5/3)` | `95.92%` | `89.80%` | `75.03%` | `77.25%` | **`78.34%`** | `77.37%` | `77.39%` | `77.19%` | `81.46%` | `9.41%` | `79.89%` | `93.56%` | **`16.38%`** | `1.263 / 0.093` | `245.4 / 185.4` (`490.3`) MiB | `18.9m` |
+| **`TACRED_ORTH768_DROP03_C4`** | `768 / 256` | `paired (0.5/3)` | `96.60%` | `89.33%` | `75.34%` | `75.81%` | `77.60%` | `76.63%` | `76.66%` | `76.23%` | `80.44%` | `9.54%` | `78.93%` | `93.32%` | `17.09%` | `1.264 / 0.087` | `80.2 / 50.2` (`160.2`) MiB | `14.1m` |
+| **`TACRED_IDQ1536_C0`** | `1536 id / 256` | `none (0.0/1)` | `96.60%` | `47.66%` | `19.40%` | `12.23%` | `11.02%` | `9.16%` | `9.16%` | `8.66%` | `28.03%` | `95.98%` | `9.46%` | `8.66%` | `-0.00%` | `13.258 / 0.699` | `245.4 / 185.4` (`490.3`) MiB | `9.8m` |
+
+1. **Strong Cross-Dataset Generalization (`+68.50%` over `C0`):** Without any TACRED-specific hyperparameter retuning, JCLR + Regularized Balanced MLP Router achieves **`77.66%` (`AIA = 81.81%`, `Fgt@10 = 9.27%`, `Oracle@10 = 94.04%`)** with `1,681.9 MiB` T4 peak VRAM (`18.6m` wall time).
+2. **`C2` Matches/Edges `C4` on Both Datasets:** On TACRED, `C2` (`77.66%`, `NLL = 1.1844`) edges `C4` (`77.37%`, `NLL = 1.2634`, `+0.29%`) with `24.5%` smaller statistical memory (`185.4` vs `245.4 MiB`), confirming across both FewRel (`80` rels) and TACRED (`40` rels) that `independent_marginal` (`C2`) + regularized routing is the most efficient configuration (`M_raw = 0`, 100% frozen BERT).
+3. **TACRED Headroom (`epochs_prompt` & Routing):** `Oracle@10 = 94.04%` vs `T10` single-task `C0 = 91.60%` (and `T10 val_clf = 83.3%–88.5%`, `val_rt = 73.1%–75.6%`) reflects fewer prompt updates per task under `epochs_prompt = 10` on smaller TACRED classes (cf. `WAVE-CRE` using `prompt_pool_epochs = 25` on TACRED). Increasing `epochs_prompt = 25` on TACRED and running locked 5-seed `[2121..2521]` evaluation (`ADR-004`) are the clean next steps.
