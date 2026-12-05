@@ -160,6 +160,12 @@ def test_router_fix_balance_mlp_reinit_and_resume(tmp_path: Path) -> None:
     stream = build_synthetic_track_b_stream(num_tasks=3, rels_per_task=2, train_per_rel=6, val_per_rel=2, test_per_rel=3)
     with pytest.raises(ValueError, match="analytic_ridge"):
         JCLRConfig(replay_mode="analytic_ridge", router_hidden_dim=16).validate()
+    with pytest.raises(ValueError, match="router_dropout"):
+        JCLRConfig(router_dropout=1.0).validate()
+    with pytest.raises(ValueError, match="align_lr_schedule"):
+        JCLRConfig(align_lr_schedule="step").validate()
+    with pytest.raises(ValueError, match="ce_label_smoothing"):
+        JCLRConfig(ce_label_smoothing=-0.1).validate()
 
     cfg = JCLRConfig(
         variant="ROUTER_FIX_C4",
@@ -173,6 +179,9 @@ def test_router_fix_balance_mlp_reinit_and_resume(tmp_path: Path) -> None:
         router_granularity="relation_logsumexp",
         router_scale=20.0,
         router_hidden_dim=16,
+        router_dropout=0.25,
+        align_lr_schedule="cosine",
+        ce_label_smoothing=0.05,
         balance_align_classes=True,
         reinit_router_on_align=True,
         align_batch_size=8,
@@ -194,9 +203,11 @@ def test_router_fix_balance_mlp_reinit_and_resume(tmp_path: Path) -> None:
     assert len(res["metrics_summary"]["accuracy_matrix"]) == 3
     assert trainer.model.router.hidden_dim == 16
     assert trainer.model.router.feat_dim == 16
+    assert trainer.model.router.dropout == pytest.approx(0.25)
 
     ckpt_t1 = out_dir / "checkpoints" / "after_T1" / "state.pt"
     trainer_res = JCLRTrainer(cfg, stream, output_dir=tmp_path / "ROUTER_FIX_RESUMED")
     res_cont = trainer_res.run(resume_from=ckpt_t1)
+    assert trainer_res.model.router.dropout == pytest.approx(0.25)
     assert res_cont["metrics_summary"]["final_macro"] == pytest.approx(res["metrics_summary"]["final_macro"])
     assert res_cont["metrics_summary"]["aia"] == pytest.approx(res["metrics_summary"]["aia"])

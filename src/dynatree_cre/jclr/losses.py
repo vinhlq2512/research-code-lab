@@ -52,17 +52,21 @@ class RoutingClassifierAlignmentLoss(nn.Module):
         detach_classifier_for_js: bool = False,
         detach_router_for_js: bool = False,
         js_temperature: float = 1.0,
+        ce_label_smoothing: float = 0.0,
         prob_eps: float = 1e-12,
     ) -> None:
         super().__init__()
         if float(js_temperature) <= 0.0:
             raise ValueError("js_temperature must be positive.")
+        if not (0.0 <= float(ce_label_smoothing) < 1.0):
+            raise ValueError("ce_label_smoothing must be in [0.0, 1.0).")
         self.alpha = float(alpha)
         self.beta = float(beta)
         self.gamma = float(gamma)
         self.detach_classifier_for_js = bool(detach_classifier_for_js)
         self.detach_router_for_js = bool(detach_router_for_js)
         self.js_temperature = float(js_temperature)
+        self.ce_label_smoothing = float(ce_label_smoothing)
         self.prob_eps = float(prob_eps)
 
     def forward(
@@ -80,10 +84,18 @@ class RoutingClassifierAlignmentLoss(nn.Module):
         lq = logits_q.float()
         A = incidence_matrix.float().to(device=lz.device)
 
-        ce_z = F.cross_entropy(lz, y) if self.alpha != 0.0 else lz.new_zeros(())
+        ce_z = (
+            F.cross_entropy(lz, y, label_smoothing=self.ce_label_smoothing)
+            if self.alpha != 0.0
+            else lz.new_zeros(())
+        )
         q_logits_for_ce = lq if logits_q_ce is None else logits_q_ce.float()
         q_targets_for_ce = routes if q_ce_targets is None else q_ce_targets
-        ce_q = F.cross_entropy(q_logits_for_ce, q_targets_for_ce) if self.beta != 0.0 else q_logits_for_ce.new_zeros(())
+        ce_q = (
+            F.cross_entropy(q_logits_for_ce, q_targets_for_ce, label_smoothing=self.ce_label_smoothing)
+            if self.beta != 0.0
+            else q_logits_for_ce.new_zeros(())
+        )
 
         if self.gamma != 0.0 and A.size(0) > 1:
             tau = self.js_temperature

@@ -48,6 +48,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--balance-align-classes", action="store_true", help="Match old/current per-class sample counts in Stage 4.")
     parser.add_argument("--reinit-router-on-align", action="store_true", help="Reset router weights cleanly before Stage 4.")
     parser.add_argument("--align-batch-size", type=int, default=None, help="Optional Stage-4 feature alignment batch size.")
+    parser.add_argument("--router-dropout", type=float, default=None, help="Dropout probability inside MLP router trunk.")
+    parser.add_argument("--align-lr-schedule", type=str, default=None, help="none | cosine LR decay during Stage 4.")
+    parser.add_argument("--ce-label-smoothing", type=float, default=None, help="Label smoothing for Stage-4 CE losses.")
     parser.add_argument("--batch-size", type=int, default=None, help="Override prompt/align batch_size.")
     parser.add_argument("--grad-accum-steps", type=int, default=None, help="Override grad_accum_steps.")
     parser.add_argument("--eval-batch-size", type=int, default=None, help="Override eval/extract batch_size.")
@@ -134,6 +137,12 @@ def main() -> None:
         cfg.reinit_router_on_align = True
     if args.align_batch_size is not None:
         cfg.align_batch_size = int(args.align_batch_size)
+    if args.router_dropout is not None:
+        cfg.router_dropout = float(args.router_dropout)
+    if args.align_lr_schedule is not None:
+        cfg.align_lr_schedule = args.align_lr_schedule
+    if args.ce_label_smoothing is not None:
+        cfg.ce_label_smoothing = float(args.ce_label_smoothing)
     if args.batch_size is not None:
         cfg.batch_size = int(args.batch_size)
     if args.grad_accum_steps is not None:

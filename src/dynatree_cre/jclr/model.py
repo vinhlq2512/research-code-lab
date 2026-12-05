@@ -74,6 +74,9 @@ class JCLRConfig:
     balance_align_classes: bool = False
     reinit_router_on_align: bool = False
     align_batch_size: int | None = None
+    router_dropout: float = 0.0
+    align_lr_schedule: str = "none"  # none | cosine
+    ce_label_smoothing: float = 0.0
 
     def validate(self) -> None:
         valid_proj = ("fixed_t1_pca", "orthonormal_random", "identity")
@@ -115,6 +118,12 @@ class JCLRConfig:
             raise ValueError("analytic_ridge requires router_hidden_dim == 0.")
         if self.align_batch_size is not None and int(self.align_batch_size) <= 0:
             raise ValueError("align_batch_size must be positive when specified.")
+        if not (0.0 <= float(self.router_dropout) < 1.0):
+            raise ValueError("router_dropout must be in [0.0, 1.0).")
+        if self.align_lr_schedule not in ("none", "cosine"):
+            raise ValueError(f"Unsupported align_lr_schedule: {self.align_lr_schedule}")
+        if not (0.0 <= float(self.ce_label_smoothing) < 1.0):
+            raise ValueError("ce_label_smoothing must be in [0.0, 1.0).")
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -309,14 +318,23 @@ class JCLRFlatPromptPool(nn.Module):
 class ExpandableHead(nn.Module):
     """Expandable cosine or linear head with optional MLP trunk and selective freezing."""
 
-    def __init__(self, in_dim: int, *, head_type: str = "cosine", scale: float = 20.0, hidden_dim: int = 0) -> None:
+    def __init__(
+        self,
+        in_dim: int,
+        *,
+        head_type: str = "cosine",
+        scale: float = 20.0,
+        hidden_dim: int = 0,
+        dropout: float = 0.0,
+    ) -> None:
         super().__init__()
         self.in_dim = int(in_dim)
         self.head_type = str(head_type)
         self.scale = float(scale)
         self.hidden_dim = int(hidden_dim)
+        self.dropout = float(dropout)
         self.feat_dim = self.hidden_dim if self.hidden_dim > 0 else self.in_dim
-        self.trunk: nn.Module = self._build_trunk(self.in_dim, self.hidden_dim)
+        self.trunk: nn.Module = self._build_trunk(self.in_dim, self.hidden_dim, self.dropout)
         self.seen_ids: list[int] = []
         self.id_to_slot: dict[int, int] = {}
         self.old_weights = nn.Parameter(torch.empty(0, self.feat_dim))
@@ -325,17 +343,16 @@ class ExpandableHead(nn.Module):
         self.current_bias = nn.Parameter(torch.empty(0))
 
     @staticmethod
-    def _build_trunk(in_dim: int, hidden_dim: int) -> nn.Module:
+    def _build_trunk(in_dim: int, hidden_dim: int, dropout: float = 0.0) -> nn.Module:
         if hidden_dim <= 0:
             return nn.Identity()
-        return nn.Sequential(
-            nn.Linear(in_dim, hidden_dim),
-            nn.LayerNorm(hidden_dim),
-            nn.GELU(),
-            nn.Linear(hidden_dim, hidden_dim),
-            nn.LayerNorm(hidden_dim),
-            nn.GELU(),
-        )
+        layers: list[nn.Module] = [nn.Linear(in_dim, hidden_dim), nn.LayerNorm(hidden_dim), nn.GELU()]
+        if dropout > 0.0:
+            layers.append(nn.Dropout(dropout))
+        layers.extend([nn.Linear(hidden_dim, hidden_dim), nn.LayerNorm(hidden_dim), nn.GELU()])
+        if dropout > 0.0:
+            layers.append(nn.Dropout(dropout))
+        return nn.Sequential(*layers)
 
     @property
     def num_seen(self) -> int:
@@ -346,7 +363,7 @@ class ExpandableHead(nn.Module):
         dev = self.old_weights.device
         self.in_dim = int(new_dim)
         self.feat_dim = self.hidden_dim if self.hidden_dim > 0 else self.in_dim
-        self.trunk = self._build_trunk(self.in_dim, self.hidden_dim).to(dev)
+        self.trunk = self._build_trunk(self.in_dim, self.hidden_dim, self.dropout).to(dev)
         n_cur = self.current_weights.size(0)
         n_old = self.old_weights.size(0)
         self.old_weights = nn.Parameter(torch.empty(n_old, self.feat_dim, device=dev))
@@ -442,6 +459,7 @@ class ExpandableHead(nn.Module):
         return {
             "in_dim": self.in_dim,
             "hidden_dim": self.hidden_dim,
+            "dropout": self.dropout,
             "seen_ids": list(self.seen_ids),
             "old_n": self.old_weights.size(0),
             "cur_n": self.current_weights.size(0),
@@ -451,8 +469,9 @@ class ExpandableHead(nn.Module):
         dev = self.old_weights.device
         self.in_dim = int(meta["in_dim"])
         self.hidden_dim = int(meta.get("hidden_dim", 0))
+        self.dropout = float(meta.get("dropout", 0.0))
         self.feat_dim = self.hidden_dim if self.hidden_dim > 0 else self.in_dim
-        self.trunk = self._build_trunk(self.in_dim, self.hidden_dim).to(dev)
+        self.trunk = self._build_trunk(self.in_dim, self.hidden_dim, self.dropout).to(dev)
         self.seen_ids = [int(i) for i in meta["seen_ids"]]
         self.id_to_slot = {cid: idx for idx, cid in enumerate(self.seen_ids)}
         old_n, cur_n = int(meta["old_n"]), int(meta["cur_n"])
@@ -502,6 +521,7 @@ class JCLRModel(nn.Module):
             head_type=config.head_type,
             scale=config.router_scale,
             hidden_dim=config.router_hidden_dim,
+            dropout=config.router_dropout,
         ).to(self.device)
         self.classifier = ExpandableHead(init_z_dim, head_type=config.head_type, scale=config.classifier_scale).to(self.device)
         self.class_to_route: dict[int, int] = {}

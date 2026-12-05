@@ -124,6 +124,13 @@ experiments:
       prev_ORTH256_REL_T3_C4_t10: 0.4383
       peak_allocated_mib: 1010.0
 
+  JCLR-ROUTER-OPT-10TASK:
+    title: "Light router regularization (dropout=0.3 + cosine LR + ls=0.05) + full-query pq=1536 (FewRel 10-task)"
+    status: pending_colab_gpu
+    config: configs/jclr/track_b/jclr_c4_fewrel_10task_seed2021.yaml
+    notebook: notebooks/jclr_router_opt_10task_seed2021.ipynb
+    max_tasks: 10
+
   JCLR-C0:
     title: "No replay control (gamma=0.0)"
     status: config_ready

@@ -56,6 +56,7 @@ class JCLRTrainer:
             detach_classifier_for_js=config.detach_classifier_for_js,
             detach_router_for_js=config.detach_router_for_js,
             js_temperature=config.js_temperature,
+            ce_label_smoothing=config.ce_label_smoothing,
         )
         self.replay_rng = torch.Generator(device="cpu").manual_seed(int(self.seed_manifest["latent_sampling"]))
         self.shuffle_rng = torch.Generator(device="cpu").manual_seed(int(self.seed_manifest["pair_shuffling"]))
@@ -255,6 +256,8 @@ class JCLRTrainer:
             return self._fit_analytic_ridge_from_bank(cfg.ridge_alpha)
         device = self.model.device
         self.model.prompt_pool.freeze_all()
+        self.model.router.train()
+        self.model.classifier.train()
         self.model.router.set_old_trainable(True)
         self.model.classifier.set_old_trainable(True)
         if cfg.reinit_router_on_align:
@@ -262,6 +265,13 @@ class JCLRTrainer:
 
         head_params = list(self.model.router.parameters()) + list(self.model.classifier.parameters())
         opt = torch.optim.AdamW(head_params, lr=cfg.lr_head, weight_decay=cfg.weight_decay)
+        scheduler = (
+            torch.optim.lr_scheduler.CosineAnnealingLR(
+                opt, T_max=max(1, int(cfg.epochs_align)), eta_min=float(cfg.lr_head) * 0.05
+            )
+            if cfg.align_lr_schedule == "cosine"
+            else None
+        )
 
         seen_classes = sorted(self.bank.seen_class_ids())
         seen_routes = self.model.get_route_ids()
@@ -370,6 +380,8 @@ class JCLRTrainer:
                 "align_ce_q": ep_cq / denom,
                 "align_js": ep_js / denom,
             }
+            if scheduler is not None:
+                scheduler.step()
         return last_stats
 
     @torch.no_grad()
