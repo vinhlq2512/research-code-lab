@@ -36,6 +36,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--z-projection-mode", type=str, default=None, help="Optional branch override for z.")
     parser.add_argument("--shrinkage", type=float, default=None, help="Override joint shrinkage lambda.")
     parser.add_argument("--lr-head", type=float, default=None, help="Override alignment head learning rate.")
+    parser.add_argument("--epochs-prompt", type=int, default=None, help="Override prompt training epochs.")
     parser.add_argument("--epochs-align", type=int, default=None, help="Override head alignment epochs.")
     parser.add_argument("--router-granularity", type=str, default=None, help="task | relation_max | relation_logsumexp.")
     parser.add_argument("--js-temperature", type=float, default=None, help="Soft temperature inside JS divergence.")
@@ -113,6 +114,8 @@ def main() -> None:
         cfg.shrinkage = float(args.shrinkage)
     if args.lr_head is not None:
         cfg.lr_head = float(args.lr_head)
+    if args.epochs_prompt is not None:
+        cfg.epochs_prompt = int(args.epochs_prompt)
     if args.epochs_align is not None:
         cfg.epochs_align = int(args.epochs_align)
     if args.router_granularity is not None:
