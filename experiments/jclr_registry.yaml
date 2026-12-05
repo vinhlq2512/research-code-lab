@@ -93,11 +93,12 @@ experiments:
 
   JCLR-ROUTER-FIX-ABLATION:
     title: "Router bottleneck fix (balanced Stage 4 + MLP/scale + pq=256/768 + C8 Ridge, FewRel 420-shot)"
-    status: verified_t5_pending_t10
+    status: verified_completed_10task
     config: configs/jclr/track_b/jclr_c4_fewrel_10task_seed2021.yaml
     notebook: notebooks/jclr_router_fix_ablation_seed2021.ipynb
     bundle_t5_sha256: c0e4400d74a0606a007cdc22716a507001b711ab3b29c14036e9a18a19cccabd
-    max_tasks_verified: 5
+    bundle_t10_sha256: 3c109c950a212cfa3debdd31390c2bf7b429712711815a03a2554d5cc456f253
+    max_tasks_verified: 10
     key_results_t5:
       FIX_ORTH768_MLP512_C4_t5: 0.9018
       FIX_ORTH768_MLP512_C4_route5: 0.9173
@@ -107,6 +108,21 @@ experiments:
       FIX_ORTH256_BAL_COS20_t5: 0.8549
       FIX_ORTH768_RIDGE_C8_t5: 0.8773
       prev_ORTH256_REL_T3_C4_t5: 0.7324
+    key_results_t10:
+      FIX_ORTH768_MLP512_C4_t10: 0.8223
+      FIX_ORTH768_MLP512_C4_aia: 0.8896
+      FIX_ORTH768_MLP512_C4_fgt10: 0.1006
+      FIX_ORTH768_MLP512_C4_route10: 0.8394
+      FIX_ORTH768_MLP512_C4_oracle10: 0.9620
+      FIX_ORTH768_MLP512_C4_gap10: 0.1397
+      FIX_ORTH768_MLP512_C4_nll: 1.0710
+      FIX_ORTH768_MLP512_C4_ece: 0.1169
+      FIX_ORTH768_MLP512_C2_t10: 0.8204
+      FIX_ORTH768_MLP512_C2_aia: 0.8860
+      FIX_ORTH768_RIDGE_C8_t10: 0.7678
+      FIX_ORTH768_RIDGE_C8_aia: 0.8607
+      prev_ORTH256_REL_T3_C4_t10: 0.4383
+      peak_allocated_mib: 1010.0
 
   JCLR-C0:
     title: "No replay control (gamma=0.0)"

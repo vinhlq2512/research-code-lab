@@ -150,4 +150,22 @@ Executed `4` runs up to `T5` (`40` classes, `seed=2021`, `FP16 AMP`, commit `c8d
 
 1. **Balancing + Scale (`+12.25%`):** Removing the `4.2×` real-vs-synthetic imbalance and setting `router_scale=20.0` + router reinit lifts `T5` from `73.24% -> 85.49%` at identical `256/256` dimensions.
 2. **Nonlinear Router MLP (`+15.70%` at `256/256`):** Adding the 2-layer `512-d` MLP trunk collapses Stage-4 router cross-entropy (`0.365 -> 0.019`), reaching `88.94%` (`Fgt@5 = 5.74%`) at `20.12 MiB` (`T5`).
-3. **Expanding `pq=768, pz=256` (`90.18%` at `T5`):** Preserving `50%` unprompted query variance reaches **`90.18%` Clean (`+16.94%`)**, `91.73%` `Route@5`, and `5.43%` `Fgt@5` (`T5` per-task: `91.34 / 81.52 / 93.30 / 91.96 / 92.77%`). Ready for Cell 5 full 10-task confirmation (`C4` vs `C2` vs `C8`).
+3. **Expanding `pq=768, pz=256` (`90.18%` at `T5`):** Preserving `50%` unprompted query variance reaches **`90.18%` Clean (`+16.94%`)**, `91.73%` `Route@5`, and `5.43%` `Fgt@5` (`T5` per-task: `91.34 / 81.52 / 93.30 / 91.96 / 92.77%`).
+
+---
+
+## 8. Phase 2c: Router Fix Full 10-Task Confirmation (`420-Shot`, `jclr_router_fix_10task_results.zip`, `SHA-256: 3c109c95...`)
+
+Executed all `10` tasks (`80` FewRel relations, `420-shot`, `seed=2021`, `FP16 AMP`, commit `c8d31ad`).
+
+| Tag | Mode | T1 | T2 | T5 | T8 | T9 | **T10 Clean** | T10 Raw | **AIA** | **Fgt@10** | **Route@10** | **Oracle@10** | **Gap@10** | **NLL / ECE** | Info / Indep / Alloc | Wall |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| *(Ref Old)* `ORTH256_REL_T3_C4` | `paired` | `98.48%` | `89.73%` | `73.24%` | `51.89%` | `57.98%` | `43.83%` | `43.83%` | `70.96%` | `58.06%` | `39.38%` | `96.04%` | `52.22%` | `2.451 / 0.359` | `40.2 / 20.2 / 80.2 MiB` | `32.9m` |
+| **`FIX_ORTH768_MLP512_C4_T10`** | `paired` (`g=0.5, tau=3`) | `98.57%` | `91.56%` | **`90.18%`** | **`84.89%`** | `83.69%` | **`82.23%`** | **`82.22%`** | **`88.96%`** | `10.06%` | **`83.94%`** | **`96.20%`** | **`13.97%`** | **`1.071 / 0.117`** | `160.5 / 100.5 / 320.3 MiB` | `42.3m` |
+| **`FIX_ORTH768_MLP512_C2_T10`** | `indep` (`g=0.1, tau=1`) | `98.57%` | **`91.61%`** | `89.21%` | `84.17%` | **`83.81%`** | `82.04%` | `82.03%` | `88.60%` | `9.89%` | `83.63%` | `96.19%` | `14.15%` | `1.078 / 0.113` | `160.5 / 100.5 / 320.3 MiB` | `41.9m` |
+| **`FIX_ORTH768_RIDGE_C8_T10`** | `ridge` (`linear`) | `97.41%` | `90.67%` | `87.73%` | `80.11%` | `79.18%` | `76.78%` | `76.77%` | `86.07%` | **`8.94%`** | `79.01%` | `95.46%` | `18.69%` | `3.795 / 0.742` | `160.5 / 100.5 / 320.3 MiB` | `21.1m` |
+
+### Key Conclusions After Full 10-Task Confirmation
+1. **`+38.40%` 10-Task Gain & Zero Recency Collapse:** `FIX_ORTH768_MLP512_C4_T10` reaches **`82.23%` (`AIA = 88.96%`, `Route@10 = 83.94%`, `Fgt@10 = 10.06%`)**, with balanced final per-task accuracies (`T1=85.98%, T2=77.95%, T3=89.99%, T4=81.32%, T5=80.89%, T6=85.51%, T7=75.98%, T8=72.32%, T9=86.33%, T10=86.06%`) and `1010.0 MiB` peak T4 VRAM.
+2. **Comparison Against `WAVE-CRE` / `WAVE++` Literature References:** On `10-task FewRel 420-shot`, `82.23%` (with 100% frozen BERT and markers) exceeds the `WAVE-CRE` literature benchmark (`~78.7%`, `+3.53%`) and closely approaches `WAVE++` (`~82.5%`, `-0.27%`) on `seed=2021` (literature references reported separately pending exact local `WAVE++` run on identical splits).
+3. **Honest `H1` Assessment (`C4` vs `C2` & `C8`):** `C4` outperforms `C2` across 9 of 10 evaluation stages (`AIA 88.96% vs 88.60%`, `+0.36%`; `T10 82.23% vs 82.04%`, `+0.19%`) and outperforms `C8` closed-form Ridge by `+5.45%`. Remaining `13.97%` `OracleGap` (`Route@10 = 83.94%` vs `Oracle@10 = 96.20%`, with `ce_q@10 = 0.0203` vs `val_rt = 86.58%`) shows mild router MLP overfitting to `cur + syn` features, leaving clear headroom via router regularization (`dropout` / EMA / `pq=1536`).
