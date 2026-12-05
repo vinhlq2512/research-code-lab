@@ -203,3 +203,18 @@ Executed `4` full 10-task TACRED runs (`train_shot=full`, `seed=2021`, `epochs_p
 1. **Strong Cross-Dataset Generalization (`+68.50%` over `C0`):** Without any TACRED-specific hyperparameter retuning, JCLR + Regularized Balanced MLP Router achieves **`77.66%` (`AIA = 81.81%`, `Fgt@10 = 9.27%`, `Oracle@10 = 94.04%`)** with `1,681.9 MiB` T4 peak VRAM (`18.6m` wall time).
 2. **`C2` Matches/Edges `C4` on Both Datasets:** On TACRED, `C2` (`77.66%`, `NLL = 1.1844`) edges `C4` (`77.37%`, `NLL = 1.2634`, `+0.29%`) with `24.5%` smaller statistical memory (`185.4` vs `245.4 MiB`), confirming across both FewRel (`80` rels) and TACRED (`40` rels) that `independent_marginal` (`C2`) + regularized routing is the most efficient configuration (`M_raw = 0`, 100% frozen BERT).
 3. **TACRED Headroom (`epochs_prompt` & Routing):** `Oracle@10 = 94.04%` vs `T10` single-task `C0 = 91.60%` (and `T10 val_clf = 83.3%–88.5%`, `val_rt = 73.1%–75.6%`) reflects fewer prompt updates per task under `epochs_prompt = 10` on smaller TACRED classes (cf. `WAVE-CRE` using `prompt_pool_epochs = 25` on TACRED). Increasing `epochs_prompt = 25` on TACRED and running locked 5-seed `[2121..2521]` evaluation (`ADR-004`) are the clean next steps.
+
+---
+
+## 11. Phase 3b: TACRED `epochs_prompt = 25` Ablation (`jclr_tacred_ep25_10task_results.zip`, `SHA-256: 7eb04d90...`)
+
+Tested `epochs_prompt = 25` (`55d93aa`) against `epochs_prompt = 10` on TACRED 10-task Full (`seed=2021`, `FP16 AMP`).
+
+| Tag | `ep_prompt` | Mode | T1 | T2 | T5 | T9 | **T10 Clean** | T10 Raw | Micro | **AIA** | **Fgt@10** | **Route@10** | **Oracle@10** | **Gap@10** | `ce_q / ce_z` | **NLL / ECE** | Wall |
+|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---:|
+| *(Ref)* `TACRED_IDQ1536_DROP03_C2` | `10` | `indep` | `95.92%` | `90.27%` | **`76.47%`** | `77.92%` | `77.66%` | `77.68%` | `77.42%` | `81.81%` | `9.27%` | **`79.97%`** | `94.04%` | **`16.61%`** | `0.384 / 0.439` | **`1.184 / 0.082`** | `18.6m` |
+| **`TACRED_IDQ1536_EP25_DROP03_C2`** | `25` | `indep` | **`96.60%`** | **`90.74%`** | `75.95%` | `78.69%` | **`77.98%`** | **`78.00%`** | **`77.74%`** | `82.02%` | **`8.89%`** | `79.81%` | **`94.75%`** | `17.01%` | `0.384 / **`0.393`**` | `1.329 / 0.120` | `25.0m` |
+| **`TACRED_IDQ1536_EP25_DROP03_C4`** | `25` | `paired` | **`96.60%`** | `90.27%` | `76.53%` | **`78.87%`** | `77.04%` | `77.07%` | `76.71%` | **`82.13%`** | `10.22%` | `79.17%` | `93.88%` | `17.17%` | `0.384 / 0.401` | `1.359 / 0.113` | `25.4m` |
+
+1. **Prompt Training Gain Confirmed on `C2` (`77.98%`, `Oracle@10 = 94.75%`):** Increasing `epochs_prompt` `10 -> 25` improves classifier alignment (`ce_z 0.439 -> 0.393`), raises `Oracle@10` (`94.04% -> 94.75%`), lowers `Fgt@10` (`9.27% -> 8.89%`), and reaches **`77.98%` Clean (`78.00%` Raw, `AIA = 82.02%`)** on `C2` (and peak **`AIA = 82.13%`** on `C4`).
+2. **Invariant Bottleneck & `C2` Efficiency:** Unprompted `Route@10` (`~79.8%`, `ce_q = 0.384`) is unaffected by `epochs_prompt`, leaving `~17%` routing gap on frozen BERT TACRED, while `C2` outperforms `C4` at `T10` across both `ep=10` and `ep=25` using `24.5%` less memory (`185.4` vs `245.4 MiB`). Ready for locked 5-seed `[2121..2521]` evaluation (`ADR-004`).

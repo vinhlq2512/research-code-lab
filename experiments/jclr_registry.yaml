@@ -174,6 +174,28 @@ experiments:
       TACRED_IDQ1536_C0_t10_clean: 0.0916
       peak_allocated_mib: 1681.9
 
+  JCLR-TACRED-EP25:
+    title: "TACRED 10-task Full (epochs_prompt=25 ablation, IDQ1536 + MLP dropout=0.3)"
+    status: verified_completed_10task
+    config: configs/jclr/track_b/jclr_c4_tacred_100shot_seed2021.yaml
+    notebook: notebooks/jclr_tacred_10task_seed2021.ipynb
+    bundle_sha256: 7eb04d9092344b909286b18434b72165ef826f01f76ccac884f1b96498801ada
+    max_tasks: 10
+    key_results:
+      TACRED_IDQ1536_EP25_DROP03_C2_t10_clean: 0.7798
+      TACRED_IDQ1536_EP25_DROP03_C2_t10_raw: 0.7800
+      TACRED_IDQ1536_EP25_DROP03_C2_t10_micro: 0.7774
+      TACRED_IDQ1536_EP25_DROP03_C2_aia: 0.8202
+      TACRED_IDQ1536_EP25_DROP03_C2_fgt10: 0.0889
+      TACRED_IDQ1536_EP25_DROP03_C2_route10: 0.7981
+      TACRED_IDQ1536_EP25_DROP03_C2_oracle10: 0.9475
+      TACRED_IDQ1536_EP25_DROP03_C4_t10_clean: 0.7704
+      TACRED_IDQ1536_EP25_DROP03_C4_t10_raw: 0.7707
+      TACRED_IDQ1536_EP25_DROP03_C4_aia: 0.8213
+      TACRED_IDQ1536_EP25_DROP03_C4_fgt10: 0.1022
+      TACRED_IDQ1536_EP25_DROP03_C4_oracle10: 0.9388
+      peak_allocated_mib: 1681.9
+
   JCLR-C0:
     title: "No replay control (gamma=0.0)"
     status: config_ready
