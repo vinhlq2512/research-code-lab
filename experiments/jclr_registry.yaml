@@ -196,6 +196,22 @@ experiments:
       TACRED_IDQ1536_EP25_DROP03_C4_oracle10: 0.9388
       peak_allocated_mib: 1681.9
 
+  JCLR-MULTISEED-TACRED:
+    title: "TACRED 10-task Full locked 5 evaluation seeds [2121..2521] (IDQ1536 + ep25 + DROP03 C2 & C4)"
+    status: pending_colab_gpu
+    config: configs/jclr/track_b/jclr_c4_tacred_100shot_seed2021.yaml
+    notebook: notebooks/jclr_multiseed_tacred_seed2121_2521.ipynb
+    seeds: [2121, 2221, 2321, 2421, 2521]
+    max_tasks: 10
+
+  JCLR-MULTISEED-FEWREL:
+    title: "FewRel 10-task Full locked 5 evaluation seeds [2121..2521] (IDQ1536 + ep10 + DROP03 C2 & C4)"
+    status: pending_colab_gpu
+    config: configs/jclr/track_b/jclr_c2_fewrel_10task_seed2021.yaml
+    notebook: notebooks/jclr_multiseed_fewrel_seed2121_2521.ipynb
+    seeds: [2121, 2221, 2321, 2421, 2521]
+    max_tasks: 10
+
   JCLR-C0:
     title: "No replay control (gamma=0.0)"
     status: config_ready
