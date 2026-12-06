@@ -1,0 +1,541 @@
+{
+  "protocol_version": "jclr_track_b_locked_v2",
+  "status": "LOCKED_FOR_CPU_AND_I02_SMOKE",
+  "seed_schedule": {
+    "dev_seed": 2021,
+    "eval_seeds": [
+      2121,
+      2221,
+      2321,
+      2421,
+      2521
+    ],
+    "dev_seed_manifest": {
+      "base_seed": 2021,
+      "task_order": 1481095469,
+      "partition": 41297387,
+      "subset": 872511601,
+      "model_init": 2140165528,
+      "projection_init": 1369107030,
+      "latent_sampling": 724570122,
+      "pair_shuffling": 451835527
+    }
+  },
+  "representation_protocol": {
+    "backbone": "bert-base-uncased",
+    "backbone_revision": "86b5e0934494bd15c9632b12f734a8a67f723594",
+    "markers": [
+      "[E1]",
+      "[/E1]",
+      "[E2]",
+      "[/E2]"
+    ],
+    "max_seq_len": 256,
+    "projection_default": {
+      "mode": "fixed_t1_pca",
+      "pq": 64,
+      "pz": 64
+    },
+    "projection_ablations": [
+      "fixed_t1_pca:128",
+      "orthonormal_random:64",
+      "orthonormal_random:128",
+      "identity:1536"
+    ]
+  },
+  "datasets": {
+    "fewrel_10task": {
+      "data_file": "paper-reproductions/WAVE-CRE/datasets/data_with_marker.json",
+      "data_sha256": "2f781b172761ee1f2afb554e6a82c8e8fbd4ef17e8ad90c072c438a2500a062f",
+      "relation_file": "paper-reproductions/WAVE-CRE/datasets/id2rel.json",
+      "relation_sha256": "157dcfe66976f72b2b2954629c73367c7659279bf4fc6a56551829f3475f2c4b",
+      "num_tasks": 10,
+      "relations_per_task": 8,
+      "num_relations": 80,
+      "task_sequence_seed2021": [
+        [
+          "P156",
+          "P84",
+          "P39",
+          "P276",
+          "P410",
+          "P241",
+          "P177",
+          "P264"
+        ],
+        [
+          "P412",
+          "P361",
+          "P1923",
+          "P123",
+          "P118",
+          "P131",
+          "P710",
+          "P355"
+        ],
+        [
+          "P6",
+          "P400",
+          "P101",
+          "P140",
+          "P2094",
+          "P364",
+          "P150",
+          "P466"
+        ],
+        [
+          "P449",
+          "P674",
+          "P991",
+          "P495",
+          "P1346",
+          "P750",
+          "P106",
+          "P25"
+        ],
+        [
+          "P706",
+          "P127",
+          "P413",
+          "P463",
+          "P1408",
+          "P59",
+          "P86",
+          "P740"
+        ],
+        [
+          "P206",
+          "P17",
+          "P136",
+          "P800",
+          "P4552",
+          "P1001",
+          "P931",
+          "P135"
+        ],
+        [
+          "P3373",
+          "P551",
+          "P974",
+          "P921",
+          "P3450",
+          "P137",
+          "P937",
+          "P178"
+        ],
+        [
+          "P26",
+          "P1303",
+          "P1435",
+          "P527",
+          "P155",
+          "P27",
+          "P58",
+          "P57"
+        ],
+        [
+          "P403",
+          "P306",
+          "P175",
+          "P102",
+          "P1411",
+          "P40",
+          "P105",
+          "P460"
+        ],
+        [
+          "P176",
+          "P641",
+          "P22",
+          "P31",
+          "P1344",
+          "P407",
+          "P1877",
+          "P159"
+        ]
+      ],
+      "full_regime": {
+        "train_total": 33600,
+        "val_total": 11200,
+        "test_raw_total": 11200,
+        "leakage_report": {
+          "exact_marked_overlap": {
+            "train_val": 10,
+            "train_test": 6,
+            "val_test": 1
+          },
+          "normalized_sentence_overlap": {
+            "train_val": 436,
+            "train_test": 426,
+            "val_test": 146
+          },
+          "normalized_sentence_plus_ordered_entity_pair_overlap": {
+            "train_val": 10,
+            "train_test": 6,
+            "val_test": 1
+          },
+          "conflicting_relation_annotations": {
+            "exact_marked_conflict_count": 6,
+            "entity_pair_conflict_count": 6,
+            "sample_conflicts_entity_pair": [
+              [
+                "P407",
+                "P495"
+              ],
+              [
+                "P1877",
+                "P58"
+              ],
+              [
+                "P1001",
+                "P17"
+              ],
+              [
+                "P17",
+                "P407"
+              ],
+              [
+                "P276",
+                "P361"
+              ],
+              [
+                "P364",
+                "P407"
+              ]
+            ]
+          },
+          "removed_counts": {
+            "clean_val_total": 10,
+            "clean_val_per_class": {
+              "P1923": 2,
+              "P495": 1,
+              "P31": 1,
+              "P1877": 1,
+              "P674": 2,
+              "P460": 1,
+              "P118": 1,
+              "P921": 1
+            },
+            "clean_marked_test_total": 6,
+            "clean_marked_test_per_class": {
+              "P1877": 1,
+              "P102": 1,
+              "P17": 2,
+              "P674": 1,
+              "P400": 1
+            },
+            "entity_pair_test_total": 6,
+            "entity_pair_test_per_class": {
+              "P1877": 1,
+              "P102": 1,
+              "P17": 2,
+              "P674": 1,
+              "P400": 1
+            }
+          },
+          "remaining_clean_marked_test_total": 11194,
+          "remaining_clean_marked_test_min_per_class": 138,
+          "remaining_ep_overlap_inside_clean_marked_test": 0
+        }
+      },
+      "shot100_regime": {
+        "train_total": 8000,
+        "shortages": {},
+        "leakage_report": {
+          "exact_marked_overlap": {
+            "train_val": 4,
+            "train_test": 2,
+            "val_test": 1
+          },
+          "normalized_sentence_overlap": {
+            "train_val": 109,
+            "train_test": 119,
+            "val_test": 146
+          },
+          "normalized_sentence_plus_ordered_entity_pair_overlap": {
+            "train_val": 4,
+            "train_test": 2,
+            "val_test": 1
+          },
+          "conflicting_relation_annotations": {
+            "exact_marked_conflict_count": 2,
+            "entity_pair_conflict_count": 2,
+            "sample_conflicts_entity_pair": [
+              [
+                "P1877",
+                "P58"
+              ],
+              [
+                "P17",
+                "P407"
+              ]
+            ]
+          },
+          "removed_counts": {
+            "clean_val_total": 4,
+            "clean_val_per_class": {
+              "P31": 1,
+              "P1877": 1,
+              "P674": 2
+            },
+            "clean_marked_test_total": 2,
+            "clean_marked_test_per_class": {
+              "P102": 1,
+              "P17": 1
+            },
+            "entity_pair_test_total": 2,
+            "entity_pair_test_per_class": {
+              "P102": 1,
+              "P17": 1
+            }
+          },
+          "remaining_clean_marked_test_total": 11198,
+          "remaining_clean_marked_test_min_per_class": 139,
+          "remaining_ep_overlap_inside_clean_marked_test": 0
+        }
+      }
+    },
+    "tacred_10task": {
+      "data_file": "paper-reproductions/WAVE-CRE/datasets/data_with_marker_tacred.json",
+      "data_sha256": "9c8a1531b78b4db82e3f0643bbb663edc69081cab99ace3fe00b31173d3530c0",
+      "relation_file": "paper-reproductions/WAVE-CRE/datasets/id2rel_tacred.json",
+      "relation_sha256": "210e28cffc307fad96e40c7b81cb2da2f890459ea99268aa4bb465b3eb01f20d",
+      "num_tasks": 10,
+      "relations_per_task": 4,
+      "num_relations": 40,
+      "excluded_vs_track_a_41": [
+        "organization alternate names",
+        "organization city of headquarters",
+        "organization country of headquarters",
+        "organization dissolved",
+        "organization founded",
+        "organization founded by",
+        "organization member of",
+        "organization members",
+        "organization number of employees members",
+        "organization parents",
+        "organization political religious affiliation",
+        "organization shareholders",
+        "organization stateorprovince of headquarters",
+        "organization subsidiaries",
+        "organization top members employees",
+        "organization website",
+        "person age",
+        "person alternate names",
+        "person cause of death",
+        "person charges",
+        "person children",
+        "person cities of residence",
+        "person city of birth",
+        "person city of death",
+        "person countries of residence",
+        "person country of birth",
+        "person country of death",
+        "person date of birth",
+        "person date of death",
+        "person employee of",
+        "person origin",
+        "person other family",
+        "person parents",
+        "person religion",
+        "person schools attended",
+        "person siblings",
+        "person spouse",
+        "person stateorprovince of birth",
+        "person stateorprovince of death",
+        "person stateorprovinces of residence",
+        "person title"
+      ],
+      "task_sequence_seed2021": [
+        [
+          "per:cities_of_residence",
+          "per:other_family",
+          "org:founded",
+          "per:origin"
+        ],
+        [
+          "per:cause_of_death",
+          "org:dissolved",
+          "per:employee_of",
+          "org:member_of"
+        ],
+        [
+          "per:parents",
+          "per:alternate_names",
+          "org:top_members/employees",
+          "per:siblings"
+        ],
+        [
+          "per:stateorprovinces_of_residence",
+          "org:alternate_names",
+          "org:country_of_headquarters",
+          "per:country_of_birth"
+        ],
+        [
+          "per:children",
+          "per:date_of_birth",
+          "org:founded_by",
+          "per:countries_of_residence"
+        ],
+        [
+          "per:schools_attended",
+          "org:subsidiaries",
+          "org:members",
+          "org:political/religious_affiliation"
+        ],
+        [
+          "org:stateorprovince_of_headquarters",
+          "per:charges",
+          "per:stateorprovince_of_birth",
+          "per:title"
+        ],
+        [
+          "per:stateorprovince_of_death",
+          "org:number_of_employees/members",
+          "per:city_of_death",
+          "per:spouse"
+        ],
+        [
+          "org:website",
+          "per:age",
+          "per:city_of_birth",
+          "per:date_of_death"
+        ],
+        [
+          "org:shareholders",
+          "org:parents",
+          "org:city_of_headquarters",
+          "per:religion"
+        ]
+      ],
+      "wave_cap41_full_regime": {
+        "train_total_after_10pct_val": 6651,
+        "train_min_per_class": 18,
+        "train_max_per_class": 288,
+        "val_total": 740,
+        "val_min_per_class": 2,
+        "test_raw_total": 1259,
+        "test_classes_at_41": 19,
+        "leakage_report": {
+          "exact_marked_overlap": {
+            "train_val": 0,
+            "train_test": 1,
+            "val_test": 0
+          },
+          "normalized_sentence_overlap": {
+            "train_val": 180,
+            "train_test": 347,
+            "val_test": 60
+          },
+          "normalized_sentence_plus_ordered_entity_pair_overlap": {
+            "train_val": 8,
+            "train_test": 30,
+            "val_test": 3
+          },
+          "conflicting_relation_annotations": {
+            "exact_marked_conflict_count": 0,
+            "entity_pair_conflict_count": 10,
+            "sample_conflicts_entity_pair": [
+              [
+                "per:cities_of_residence",
+                "per:city_of_death"
+              ],
+              [
+                "per:cities_of_residence",
+                "per:city_of_death"
+              ],
+              [
+                "per:children",
+                "per:other_family"
+              ],
+              [
+                "per:children",
+                "per:parents"
+              ],
+              [
+                "org:shareholders",
+                "org:top_members/employees"
+              ],
+              [
+                "org:city_of_headquarters",
+                "org:stateorprovince_of_headquarters"
+              ],
+              [
+                "org:city_of_headquarters",
+                "org:stateorprovince_of_headquarters"
+              ],
+              [
+                "org:city_of_headquarters",
+                "org:stateorprovince_of_headquarters"
+              ],
+              [
+                "per:other_family",
+                "per:spouse"
+              ],
+              [
+                "org:parents",
+                "org:shareholders"
+              ]
+            ]
+          },
+          "removed_counts": {
+            "clean_val_total": 0,
+            "clean_val_per_class": {},
+            "clean_marked_test_total": 1,
+            "clean_marked_test_per_class": {
+              "org:founded": 1
+            },
+            "entity_pair_test_total": 31,
+            "entity_pair_test_per_class": {
+              "org:founded_by": 1,
+              "per:cities_of_residence": 1,
+              "per:children": 3,
+              "per:religion": 1,
+              "per:age": 1,
+              "per:stateorprovinces_of_residence": 2,
+              "org:country_of_headquarters": 3,
+              "per:spouse": 3,
+              "org:stateorprovince_of_headquarters": 1,
+              "org:subsidiaries": 1,
+              "per:origin": 1,
+              "per:other_family": 1,
+              "per:parents": 4,
+              "per:schools_attended": 3,
+              "per:city_of_death": 2,
+              "per:stateorprovince_of_death": 1,
+              "org:founded": 1,
+              "per:date_of_birth": 1
+            }
+          },
+          "remaining_clean_marked_test_total": 1258,
+          "remaining_clean_marked_test_min_per_class": 5,
+          "remaining_ep_overlap_inside_clean_marked_test": 30
+        }
+      },
+      "wave_cap41_capped100_regime": {
+        "train_total": 3465,
+        "num_shortages_under_100": 14,
+        "shortages": {
+          "per:religion": 72,
+          "org:website": 99,
+          "org:number_of_employees/members": 68,
+          "org:political/religious_affiliation": 83,
+          "per:stateorprovince_of_birth": 33,
+          "org:dissolved": 18,
+          "org:shareholders": 65,
+          "per:alternate_names": 83,
+          "per:city_of_death": 79,
+          "per:stateorprovince_of_death": 46,
+          "org:founded": 93,
+          "per:country_of_birth": 24,
+          "per:date_of_birth": 52,
+          "per:city_of_birth": 50
+        }
+      },
+      "corrected_cap40_separate_protocol": {
+        "test_raw_total": 1240,
+        "test_max_per_class": 40
+      }
+    }
+  }
+}

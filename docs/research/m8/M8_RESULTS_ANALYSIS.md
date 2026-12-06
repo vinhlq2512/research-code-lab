@@ -74,8 +74,39 @@
 
 ---
 
-## 4. Kết Quả Các Pha Tiếp Theo (`Chờ Thực Thi`)
-- **M8.3 (`TA-B0`, `TA-B1`, `TA-B2`, `TA-V1` — Full 8-task FewRel & Gate A):** `NOT_RUN`
-- **M8.4 (`TA-V2`, `TA-V3`, `TA-V4` — Linear vs MLP Predictors):** `NOT_RUN`
-- **M8.5 (`TA-V5`, `TA-V6`, `TA-V7`, `TA-V8` — Partial Probing & Stability):** `NOT_RUN`
-- **M8.6 (Confirmatory Multi-Seed):** `NOT_RUN`
+## 4. M8.3 (Group B & Gate A Viability) — Full 8-Task FewRel Control Comparison (Seed 2021)
+
+**Nguồn dữ liệu:** [`runs/m8_3_group_b_colab_results/`](../../../runs/m8_3_group_b_colab_results) (`5/5` runs hoàn tất trên Colab CUDA, `dfp=105e7ede38`, `tofp=ab4bc736aa`).
+
+### 4.1. Bảng So Sánh Chính (Thí Nghiệm Kiểm Soát Thuần Nhất `gamma=0.0` vs Cấu Hình Tự Nhiên `gamma=0.25`)
+
+| Run / Variant | Retrieval / Routing | Clusters (`T8`, Sing%) | NCM Whole / AA | NCM AIA | NCM F | `New` (`T2..8` mean) | `T8` Old / New | `K=3` `prompted_only` | `K=5` `prompted_only` | `K=10` `prompted_only` | Train Time | Mem |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **`TA-B0` Flat `Root+Leaf`** | `raw_cosine`, `gamma=0.0` | 4 *(no cluster prompt)* | 57.66% | 69.62% | 19.04% | 72.40% | 57.83% / 56.50% | **49.83%** | **45.41%** | **42.59%** | 203.2s | **3.96 MB** |
+| **`TA-B1` Random Tree** | `raw_cosine`, `gamma=0.0` | 19 (`26.3%`) | 57.84% | **70.09%** | 19.04% | **72.50%** | 57.86% / **57.70%** | 49.44% | 44.26% | 40.24% | 209.3s | 4.43 MB |
+| **`TA-B2` Semantic Matched** | `raw_cosine`, `gamma=0.0` | 4 (`0.0%`) | 57.79% | 69.18% | **17.31%** | 70.89% | **58.14%** / 55.30% | 49.00% | 44.65% | 40.99% | 208.6s | 4.06 MB |
+| **`TA-V1` Direct Transfer Matched** | `raw_cosine`, `gamma=0.0` | 9 (`11.1%`) | **57.96%** | 69.58% | 17.87% | 71.56% | 58.13% / 56.80% | 49.00% | 44.30% | 38.79% | **676.1s** *(probe 406.6s)* | 4.18 MB |
+| *`DT-C2.1` Flat Leaf-Only (M7.4)* | `raw_cosine`, `gamma=0.0` | 4 *(leaf only)* | 56.81% | 68.64% | 20.24% | **72.54%** | 56.53% / **58.80%** | 44.12% | 38.00% | 32.39% | 201.5s | 3.94 MB |
+| **`TA-V1` Direct Transfer Hybrid** | `hybrid_tree`, `gamma=0.25` | 11 (`18.2%`) | 56.79% | 68.66% | 19.37% | 71.64% | 56.73% / 57.20% | 46.35% | 40.42% | 33.96% | **693.9s** *(probe 426.0s)* | 4.23 MB |
+| **`DT-C4.4` Semantic Hybrid (`ACTIVE_REFERENCE`)** | `hybrid_tree`, `gamma=0.25` | **4 (`0.0%`)** | **58.43%** | **69.71%** | 17.79% | 72.00% | **58.53%** / 57.70% | **50.46%** | **45.62%** | 41.55% | **215.0s** | 4.06 MB |
+
+*(Lưu ý: Trên các runs M8.3/M7.4 sử dụng `candidate_rerank`, trường `Cosine Whole` lần lượt đạt `55.26%` [`TA-B0`], `55.12%` [`TA-B1`], `55.70%` [`TA-B2`], `55.27%` [`TA-V1 Matched`], `54.94%` [`TA-V1 Hybrid`], `55.38%` [`DT-C4.4`]; các thông số `R@5` đạt `87.99%` cho tất cả biến thể `gamma=0.0` và `87.61%` / `87.90%` cho `TA-V1 Hybrid` / `DT-C4.4`).*
+
+### 4.2. Chỉ Số Chuyển Giao Theo Tiến Trình T2..T8 (`TA-V1`)
+- **`TA-V1 Matched`:** Reuse cụm cũ trung bình **`92.9%`** (T2: 80%, T3: 100%, T4: 70%, T5..T8: 100%), độ trùng khớp với cụm ngữ nghĩa (`centered_cosine`) chỉ đạt **`24.3%`**, tổng thời gian probe = **`406.6s`** (`76,110` BERT prompted forwards phụ thêm).
+- **`TA-V1 Hybrid`:** Reuse **`90.0%`**, semantic agreement **`22.9%`**, probe time = **`426.0s`** (`79,980` BERT forwards).
+
+### 4.3. Phán Quyết Gate A (`M8.3` Viability) & Nguyên Nhân Khoa Học (`Case E`)
+- **Kết quả Gate A:** **`NOT_PASSED` (Kích hoạt Chính Sách `Case E` — Part 10.6 & Part 27).**
+- **Bằng chứng bác bỏ trực tiếp:**
+  1. Dưới điều kiện kiểm soát thuần nhất (`gamma=0.0`), `TA-V1 Matched` (`57.96%` NCM Whole) chỉ nhỉnh hơn `TA-B2 Semantic` (`57.79%`) và `TA-B1 Random` (`57.84%`) **`+0.12% – +0.17%`** (nằm trong nhiễu 1 seed), trong khi **thua `TA-B1 Random` về AIA (`69.58% < 70.09%`) và New-relation learning (`71.56% < 72.50%`)**, **thua `TA-B2` về Forgetting (`17.87% > 17.31%`)**, và **thua `TA-B0 Flat Root+Leaf` ở toàn bộ mốc `prompted_only` (`49.00%/44.30%/38.79%` vs `49.83%/45.41%/42.59%`)**, đồng thời tiêu tốn thời gian train gấp **3.2×** (`676.1s` vs `208.6s`).
+  2. Dưới cấu hình tự nhiên (`gamma=0.25`), **`DT-C4.4` (`58.43%`) đánh bại hoàn toàn `TA-V1 Hybrid` (`56.79%`) trên mọi chỉ số (`+1.64%` NCM Whole, `+1.05%` AIA, `-1.58%` Forgetting, `+4.11%` `K=3 prompted_only`, nhanh hơn 3.2×)**.
+- **Ba cơ chế giải thích nguyên nhân (Diagnostic Insights):**
+  1. **`P_root` mới là thành phần gánh phần lớn đóng góp biểu diễn, còn `cluster_prompt` gần như trung hòa dưới 15 epochs Candidate-Aware:** So `TA-B0` (`Root + Leaf`, `K=3 prompted_only = 49.83%`) với `DT-C2.1` (`Leaf-only`, `44.12%`) cho thấy **`P_root` tạo ra `+5.71%`** ở `prompted_only`. Khi đã có `P_root` và `15` epochs học $\Delta P_r$ theo Candidate-Aware CE, cách phân cụm (`Random`, `Semantic`, hay `Direct Transfer`) chỉ tạo sai khác `~0.3%` dưới `gamma=0.0`.
+  2. **Lệch mục tiêu giữa Local Probe (`M8.2`) và Global CRE (`Phase E/F`):** Lợi ích ngắn hạn ở 3 bước thích nghi trên 3 mẫu support (cùng `fold_std ~ 0.08–0.11`) không chuyển hóa thành cải thiện hiệu năng phân loại 80 lớp sau 15 epochs tối ưu $\Delta P_r$.
+  3. **Mất tính thuần nhất của `cluster.prototype` làm gãy Hybrid Routing:** `TA-V1` gom các quan hệ không cùng ngữ nghĩa vào chung một cụm (`sem_agree = 23%–24%`), làm vector trung bình `cluster.prototype` bị pha loãng và mất ý nghĩa đại diện ngữ nghĩa. Do đó, khi bật `hybrid_cluster_gamma = 0.25`, `TA-V1 Hybrid` bị nhiễu routing (`-1.17%` so với `TA-V1 Matched`, `-1.64%` so với `DT-C4.4`), trái ngược với `DT-C4.4` nơi cụm ngữ nghĩa thuần khiết giúp tăng `+0.64%` (`57.79% -> 58.43%`).
+
+---
+
+## 5. Kết Quả Các Pha Tiếp Theo (`STOPPED_BY_GATE_A`)
+Theo đúng **Gate A (Part 10.6)** và **Case E (Part 27)**, **dừng triển khai `M8.4 (MLP)` và `M8.5 (Partial Probing)`**; giữ **`DT-C4.4` làm candidate main method (`ACTIVE_REFERENCE`)** và chuyển sang xác nhận đa seed (`M7.6` / Confirmatory Evaluation).

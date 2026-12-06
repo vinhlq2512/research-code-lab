@@ -9,6 +9,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from src.dynatree_cre.config import ClassifierConfig
+from src.dynatree_cre.prototype_bank import aggregate_support_prototype
 
 
 class ExpandableCosineClassifier(nn.Module):
@@ -103,15 +104,64 @@ class ExpandableCosineClassifier(nn.Module):
         return self.scale * torch.mm(norm_z, norm_w.t())
 
     @torch.no_grad()
-    def update_ncm_prototypes(self, rel_to_features: dict[int, torch.Tensor]) -> None:
-        """Append prompted NCM class prototypes for newly learned task relations."""
+    def update_ncm_prototypes(
+        self,
+        rel_to_features: dict[int, torch.Tensor],
+        *,
+        ncm_aggregation: str = "mean",
+        support_weight_tau: float = 4.0,
+        shrinkage_alpha: float = 0.0,
+        shrinkage_target: str = "cluster",
+        relation_to_cluster: dict[int, str | None] | None = None,
+    ) -> None:
+        """Append prompted NCM class prototypes for newly learned relations without drifting old rows."""
         device = self.old_weights.device
         dtype = self.old_weights.dtype
         new_vecs: list[torch.Tensor] = []
         for rel_id in self.current_relation_ids:
             feats = rel_to_features[rel_id].detach().to(device=device, dtype=dtype)
-            mean_f = F.normalize(feats, p=2, dim=-1, eps=1e-12).mean(dim=0)
-            new_vecs.append(F.normalize(mean_f, p=2, dim=-1, eps=1e-12))
+            proto = aggregate_support_prototype(
+                feats,
+                aggregation=ncm_aggregation,
+                support_weight_tau=support_weight_tau,
+            ).to(device=device, dtype=dtype)
+            new_vecs.append(proto)
+
+        alpha = float(shrinkage_alpha)
+        if alpha > 0.0 and new_vecs:
+            if shrinkage_target == "cluster" and relation_to_cluster is not None:
+                n_new = len(self.current_relation_ids)
+                old_ids = self.seen_relation_ids[:-n_new]
+                by_cluster: dict[str, list[torch.Tensor]] = {}
+                for slot_idx, old_r in enumerate(old_ids):
+                    cid = relation_to_cluster.get(old_r)
+                    if cid is not None:
+                        by_cluster.setdefault(cid, []).append(self.ncm_prototypes[slot_idx].detach())
+                for rel_id, vec in zip(self.current_relation_ids, new_vecs):
+                    cid = relation_to_cluster.get(rel_id)
+                    if cid is not None:
+                        by_cluster.setdefault(cid, []).append(vec.detach())
+                shrunk: list[torch.Tensor] = []
+                for rel_id, vec in zip(self.current_relation_ids, new_vecs):
+                    cid = relation_to_cluster.get(rel_id)
+                    members = by_cluster.get(cid, []) if cid is not None else []
+                    if len(members) >= 2:
+                        c_mean = F.normalize(torch.stack(members, dim=0).mean(dim=0), p=2, dim=-1, eps=1e-12)
+                        shrunk.append(F.normalize((1.0 - alpha) * vec + alpha * c_mean, p=2, dim=-1, eps=1e-12))
+                    else:
+                        shrunk.append(vec)
+                new_vecs = shrunk
+            elif shrinkage_target == "learned_weight" and self.current_weights is not None:
+                w_tail = self.current_weights[-len(new_vecs) :].detach().to(device=device, dtype=dtype)
+                new_vecs = [
+                    F.normalize(
+                        (1.0 - alpha) * vec + alpha * F.normalize(w_tail[i], p=2, dim=-1, eps=1e-12),
+                        p=2,
+                        dim=-1,
+                        eps=1e-12,
+                    )
+                    for i, vec in enumerate(new_vecs)
+                ]
 
         if new_vecs:
             block = torch.stack(new_vecs, dim=0)

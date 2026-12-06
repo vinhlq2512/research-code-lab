@@ -1,0 +1,39 @@
+[RECONSTRUCTED REPLACEMENT CONTEXT — Authoring Date: 2026-12-02]
+Source provenance: Compiled exclusively from verified local TAPTA / DynaTree-CRE specifications in `/Users/vinhlq2512/code/research-code-lab`:
+- docs/research/methods/dynatree-cre/METHOD_SPEC.md (v1.0-MVP)
+- docs/research/methods/dynatree-cre/MATHEMATICAL_FORMULATION.md
+- docs/research/decisions/RD-008-task-agnostic-hierarchical-soft-routing.md
+- docs/research/m9/M9_8_COMBINATION.md
+Notice: The original standalone external `.txt` file was unavailable on disk; this document provides verified conceptual routing context under Owner Decision Option 2 and does NOT assert an external literature review or make the semantic tree a prerequisite for the JCLR-CRE MVP.
+
+================================================================================
+TASK-AGNOSTIC INFERENCE ROUTING & PROTOTYPE HIERARCHY CONTEXT
+================================================================================
+
+1. Stationary Query Space & Anisotropy Mitigation
+- Input sentences carry explicit entity markers (`[E1]..[/E1]`, `[E2]..[/E2]`).
+- Frozen `bert-base-uncased` backbone (`requires_grad=False`, `eval()` enforced) extracts concatenated entity-marker representations `u(x) = [h_[E1](x); h_[E2](x)] in R^(2*d)` (`1536-d` for BERT-base).
+- Because unprompted BERT embeddings suffer from cone anisotropy (`raw cosine ~ 0.95` across relations), DynaTree-CRE freezes a stationary anchor mean `mu_anchor` at the end of Task 1 (`RD-005`) and maps query/prototype vectors via `phi(v) = Normalize_2(v - mu_anchor)` so old relation prototypes never drift across tasks.
+
+2. Dynamic Semantic Tree & Residual Prompt Inheritance
+- Rather than organizing prompts by arbitrary sequential Task ID (`Root -> Task -> Relation`), DynaTree-CRE groups observed relations semantically into `Root -> Cluster -> Leaf`:
+  - `T1`: agglomerative average-linkage clustering on `1 - cos(c_a, c_b)`.
+  - `T2..TK`: incremental deterministic insertion into nearest cluster if `cos >= tau_ins`, else creating a new cluster.
+- Residual prompt composition preserves total prefix length `L = 8`:
+  - Per-relation effective prompt: `P_r^eff = P_root + P_cluster(r) + Delta_P_r in R^(L x d)`.
+  - Soft-routed input prompt: `P(x) = P_root + sum_v beta_v(x) P_v + sum_{r in TopK(x)} alpha_r(x) Delta_P_r`, where `sum_v beta_v(x) = sum_{r in TopK} alpha_r(x) = 1`.
+  - M9.7/M9.8 extension (`SC-K3-SEM`): soft multi-parent semantic mixture over top-K clusters (`K=3`, `tau=0.2`).
+
+3. Task-Agnostic Inference Routing (`RD-008`)
+- No Task ID and no ground-truth label are ever permitted at primary CIL inference.
+- Cluster probability `pi(j | x) = softmax(cos(q(x), c_j) / tau_c)` and conditional leaf probability `pi(r | j, x)` combine in log-space over seen leaves `R_<=t`.
+- `train_mode = "inference_consistent"` uses Top-K predicted routing during training (not gold relation routing) to avoid train-inference mismatch, logging `Recall@K` and zero-grad steps on unseen/new leaves.
+
+4. Empirical Track A Insights Motivating JCLR-CRE
+- Verified Track A M9.8 Colab T4 results (FewRel 8x10 5-shot, Fold 4, seed 2021):
+  - Hierarchical `C-CORE-NO-L2` (`SC+MM`) reached `60.00%` Whole T8 and `10.00%` Forgetting, outperforming retrieval-matched flat `C-FLAT-CORE-RM` (`57.50%` Whole T8, `18.57%` Forgetting).
+  - However, without replay (`M_feature_replay=0`) in 5-shot regimes, within-cluster reranking failures (`RerankFail = 21` while `Recall@5 = 86.25%`) and mismatch between query-space routing (`q`) and prompted classifier space (`z`) limited overall CIL separation.
+
+5. Boundary for JCLR-CRE MVP (Track B 10-Task)
+- Start with flat routes (`route_mode: flat_predicted`, `tree: false`) and stable class->route mapping so `JCLR` isolates paired `(q, z)` conditional latent replay + coupled router-classifier alignment cleanly.
+- Hierarchical tree routing + shared-prompt transport remain strictly gated Phase 4 extensions only after flat `C4` vs `C2/C5/C3` mechanism verification passes.

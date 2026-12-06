@@ -1,0 +1,305 @@
+# Isolated JCLR-CRE Track B Experiment Registry (does NOT modify Track A experiments/registry.yaml)
+registry_version: jclr_track_b_v1
+created_at: "2026-12-02"
+track: track_b_10task
+protocol_manifest: docs/research/jclr/protocol_track_b_manifest.json
+seed_schedule:
+  dev_seed: 2021
+  eval_seeds: [2121, 2221, 2321, 2421, 2521]
+
+experiments:
+  JCLR-I01:
+    title: "3-task synthetic CPU end-to-end verification (C0-C9 + resume)"
+    status: verified_cpu
+    config: synthetic_tiny
+    scope: tests/dynatree_cre/jclr/test_resume.py
+
+  JCLR-I02:
+    title: "Real FewRel 100-shot T1/T2 mechanism verification (seed=2021)"
+    status: verified_inconclusive_mechanism
+    config: configs/jclr/track_b/jclr_c4_fewrel_100shot_seed2021.yaml
+    max_tasks: 2
+    bundle_sha256: fa05a175626793ff5f7c74bd43f054b4a59c7a2c70100dfd343d882d92d21dca
+    results:
+      C4_t2_macro: 0.8040
+      C2_t2_macro: 0.8040
+      C5_t2_macro: 0.8018
+      C3_t2_macro: 0.8036
+      C1_t2_macro: 0.8040
+      C0_t2_macro: 0.6098
+
+  JCLR-I03:
+    title: "Colab T4 hardware VRAM & latency smoke benchmark"
+    status: pass_verified_t4
+    config: configs/jclr/track_b/jclr_c4_fewrel_100shot_seed2021.yaml
+    peak_allocated_mib: 668.7
+    peak_reserved_mib: 1632.0
+    wall_time_sec_range: [210.91, 243.09]
+
+  JCLR-I02B-DIAG:
+    title: "FewRel 100-shot T1/T2 diagnostic sweep (pq=pz=128 / orthonormal_random / identity-q + gamma in {0.5, 1.0})"
+    status: verified_diagnostic_completed
+    config: configs/jclr/track_b/jclr_c4_fewrel_100shot_seed2021.yaml
+    notebook: notebooks/jclr_i02b_diag_seed2021.ipynb
+    bundle_sha256: d9d2ca932cb22651c3848a5b358a5ca3c0af3693f197c13764270bac4ae4739c
+    max_tasks: 2
+    key_results:
+      IDQ_PCA128_G01_C2_t2: 0.8893
+      IDQ_PCA128_G01_C4_t2: 0.8853
+      PCA128_G05_C4_t2: 0.8232
+      PCA128_G05_C5_t2: 0.8214
+      PCA128_G05_C2_t2: 0.8129
+      ORTH128_G01_C4_route_acc: 0.8397
+      IDQ_PCA128_G01_C4_oracle_gap: 0.0563
+
+  JCLR-I02C-HIGHPERF:
+    title: "FewRel 100-shot T1/T2 relation-level routing + soft-JS (tau=3.0) + C8 analytic Ridge (8 runs)"
+    status: verified_diagnostic_completed
+    config: configs/jclr/track_b/jclr_c4_fewrel_100shot_seed2021.yaml
+    notebook: notebooks/jclr_i02c_high_perf_seed2021.ipynb
+    bundle_sha256: 0d8bb025f439d4d46ae641b41d18a51b6fa848248db803e352efd9dee7b365c2
+    max_tasks: 2
+    key_results:
+      ORTH256_REL_C2_t2: 0.8938
+      ORTH256_REL_T3_C4_t2: 0.8933
+      ORTH256_REL_T3_C5_t2: 0.8929
+      ORTH256_TASK_C2_t2: 0.8674
+      IDQ_ORTH256_REL_C2_t2: 0.8830
+      IDQ_ORTH256_REL_C8_t2: 0.8772
+      ORTH256_REL_C8_t2: 0.8478
+      ORTH256_REL_T3_C4_nll: 0.4072
+      ORTH256_REL_T3_C4_ece: 0.0270
+
+  JCLR-PHASE2-FEWREL-10TASK:
+    title: "FewRel 10-task full (420-shot, seed=2021, FP16 AMP + ORTH256_REL C2/C7/C4/C0)"
+    status: verified_completed_router_bottleneck
+    config: configs/jclr/track_b/jclr_c2_fewrel_10task_seed2021.yaml
+    notebook: notebooks/jclr_phase2_fewrel_10task_seed2021.ipynb
+    bundle_sha256: 63145b250e4af99c614db0b487fea7afe36b22c9d808d6fdf812bd9fb7aa6e04
+    max_tasks: 10
+    key_results:
+      AMP_PARITY_T1T2_t2: 0.8879
+      AMP_PARITY_T1T2_wall_sec: 95.89
+      ORTH256_REL_T3_C4_t10: 0.4383
+      ORTH256_REL_T3_C4_aia: 0.7096
+      ORTH256_REL_T3_C4_route10: 0.3938
+      ORTH256_REL_T3_C4_oracle10: 0.9604
+      ORTH256_REL_T3_C4_gap10: 0.5222
+      ORTH256_REL_C2_t10: 0.4247
+      ORTH256_REL_C7_t10: 0.4112
+      ORTH256_REL_C0_t10: 0.0982
+      info_bytes_80classes_mib: 40.23
+      peak_allocated_mib: 1006.1
+
+  JCLR-ROUTER-FIX-ABLATION:
+    title: "Router bottleneck fix (balanced Stage 4 + MLP/scale + pq=256/768 + C8 Ridge, FewRel 420-shot)"
+    status: verified_completed_10task
+    config: configs/jclr/track_b/jclr_c4_fewrel_10task_seed2021.yaml
+    notebook: notebooks/jclr_router_fix_ablation_seed2021.ipynb
+    bundle_t5_sha256: c0e4400d74a0606a007cdc22716a507001b711ab3b29c14036e9a18a19cccabd
+    bundle_t10_sha256: 3c109c950a212cfa3debdd31390c2bf7b429712711815a03a2554d5cc456f253
+    max_tasks_verified: 10
+    key_results_t5:
+      FIX_ORTH768_MLP512_C4_t5: 0.9018
+      FIX_ORTH768_MLP512_C4_route5: 0.9173
+      FIX_ORTH768_MLP512_C4_fgt5: 0.0543
+      FIX_ORTH768_MLP512_C4_aia5: 0.9278
+      FIX_ORTH256_MLP512_C4_t5: 0.8894
+      FIX_ORTH256_BAL_COS20_t5: 0.8549
+      FIX_ORTH768_RIDGE_C8_t5: 0.8773
+      prev_ORTH256_REL_T3_C4_t5: 0.7324
+    key_results_t10:
+      FIX_ORTH768_MLP512_C4_t10: 0.8223
+      FIX_ORTH768_MLP512_C4_aia: 0.8896
+      FIX_ORTH768_MLP512_C4_fgt10: 0.1006
+      FIX_ORTH768_MLP512_C4_route10: 0.8394
+      FIX_ORTH768_MLP512_C4_oracle10: 0.9620
+      FIX_ORTH768_MLP512_C4_gap10: 0.1397
+      FIX_ORTH768_MLP512_C4_nll: 1.0710
+      FIX_ORTH768_MLP512_C4_ece: 0.1169
+      FIX_ORTH768_MLP512_C2_t10: 0.8204
+      FIX_ORTH768_MLP512_C2_aia: 0.8860
+      FIX_ORTH768_RIDGE_C8_t10: 0.7678
+      FIX_ORTH768_RIDGE_C8_aia: 0.8607
+      prev_ORTH256_REL_T3_C4_t10: 0.4383
+      peak_allocated_mib: 1010.0
+
+  JCLR-ROUTER-OPT-10TASK:
+    title: "Light router regularization (dropout=0.3 + cosine LR + ls=0.05) + full-query pq=1536 (FewRel 10-task)"
+    status: verified_completed_10task
+    config: configs/jclr/track_b/jclr_c4_fewrel_10task_seed2021.yaml
+    notebook: notebooks/jclr_router_opt_10task_seed2021.ipynb
+    bundle_sha256: 030f54b67c2fbc2057cf0a1aecc303e70c0dcb301d29f90cbabc72687c136957
+    max_tasks: 10
+    key_results:
+      OPT_IDQ1536_DROP03_C4_T10_t10: 0.8453
+      OPT_IDQ1536_DROP03_C4_T10_aia: 0.9040
+      OPT_IDQ1536_DROP03_C4_T10_fgt10: 0.0761
+      OPT_IDQ1536_DROP03_C4_T10_route10: 0.8636
+      OPT_IDQ1536_DROP03_C4_T10_oracle10: 0.9627
+      OPT_IDQ1536_DROP03_C4_T10_gap10: 0.1175
+      OPT_IDQ1536_DROP03_C4_T10_nll: 0.8619
+      OPT_IDQ1536_DROP03_C4_T10_ece: 0.0460
+      OPT_IDQ1536_DROP03_C2_T10_t10: 0.8452
+      OPT_IDQ1536_DROP03_C2_T10_aia: 0.9038
+      OPT_ORTH768_DROP03_C4_T10_t10: 0.8378
+      OPT_ORTH768_DROP03_C4_T10_aia: 0.8995
+      OPT_ORTH768_DROP03_C4_T10_fgt10: 0.0815
+      OPT_ORTH768_DROP03_C4_T10_route10: 0.8559
+      OPT_ORTH768_DROP03_C4_T10_ece: 0.0519
+      peak_allocated_mib: 1013.9
+
+  JCLR-TACRED-10TASK:
+    title: "TACRED 10-task Full (40 rels, wave_cap41, balanced MLP dropout=0.3 + cosine LR + ls=0.05)"
+    status: verified_completed_10task
+    config: configs/jclr/track_b/jclr_c4_tacred_100shot_seed2021.yaml
+    notebook: notebooks/jclr_tacred_10task_seed2021.ipynb
+    bundle_sha256: 746dccfc77ef803c258c51159947a141c161a6b9d088dac918ca1e60db519837
+    max_tasks: 10
+    key_results:
+      TACRED_IDQ1536_DROP03_C2_t10_clean: 0.7766
+      TACRED_IDQ1536_DROP03_C2_t10_raw: 0.7768
+      TACRED_IDQ1536_DROP03_C2_t10_micro: 0.7742
+      TACRED_IDQ1536_DROP03_C2_aia: 0.8181
+      TACRED_IDQ1536_DROP03_C2_fgt10: 0.0927
+      TACRED_IDQ1536_DROP03_C2_route10: 0.7997
+      TACRED_IDQ1536_DROP03_C2_oracle10: 0.9404
+      TACRED_IDQ1536_DROP03_C2_nll: 1.1844
+      TACRED_IDQ1536_DROP03_C2_ece: 0.0816
+      TACRED_IDQ1536_DROP03_C4_t10_clean: 0.7737
+      TACRED_IDQ1536_DROP03_C4_t10_raw: 0.7739
+      TACRED_IDQ1536_DROP03_C4_aia: 0.8146
+      TACRED_ORTH768_DROP03_C4_t10_clean: 0.7663
+      TACRED_ORTH768_DROP03_C4_aia: 0.8044
+      TACRED_IDQ1536_C0_t10_clean: 0.0916
+      peak_allocated_mib: 1681.9
+
+  JCLR-TACRED-EP25:
+    title: "TACRED 10-task Full (epochs_prompt=25 ablation, IDQ1536 + MLP dropout=0.3)"
+    status: verified_completed_10task
+    config: configs/jclr/track_b/jclr_c4_tacred_100shot_seed2021.yaml
+    notebook: notebooks/jclr_tacred_10task_seed2021.ipynb
+    bundle_sha256: 7eb04d9092344b909286b18434b72165ef826f01f76ccac884f1b96498801ada
+    max_tasks: 10
+    key_results:
+      TACRED_IDQ1536_EP25_DROP03_C2_t10_clean: 0.7798
+      TACRED_IDQ1536_EP25_DROP03_C2_t10_raw: 0.7800
+      TACRED_IDQ1536_EP25_DROP03_C2_t10_micro: 0.7774
+      TACRED_IDQ1536_EP25_DROP03_C2_aia: 0.8202
+      TACRED_IDQ1536_EP25_DROP03_C2_fgt10: 0.0889
+      TACRED_IDQ1536_EP25_DROP03_C2_route10: 0.7981
+      TACRED_IDQ1536_EP25_DROP03_C2_oracle10: 0.9475
+      TACRED_IDQ1536_EP25_DROP03_C4_t10_clean: 0.7704
+      TACRED_IDQ1536_EP25_DROP03_C4_t10_raw: 0.7707
+      TACRED_IDQ1536_EP25_DROP03_C4_aia: 0.8213
+      TACRED_IDQ1536_EP25_DROP03_C4_fgt10: 0.1022
+      TACRED_IDQ1536_EP25_DROP03_C4_oracle10: 0.9388
+      peak_allocated_mib: 1681.9
+
+  JCLR-MULTISEED-TACRED:
+    title: "TACRED 10-task Full locked 5 evaluation seeds [2121..2521] (IDQ1536 + ep25 + DROP03 C2 & C4)"
+    status: verified_completed_5seed
+    config: configs/jclr/track_b/jclr_c4_tacred_100shot_seed2021.yaml
+    notebook: notebooks/jclr_multiseed_tacred_seed2121_2521.ipynb
+    bundle_sha256: 9165e35babac6e2e4e4781af0ab2762454bf0b3abc734bd7206f5e895d0c2066
+    seeds: [2121, 2221, 2321, 2421, 2521]
+    max_tasks: 10
+    key_results:
+      C2_t10_clean_mean: 0.7587
+      C2_t10_clean_std: 0.0069
+      C2_t10_raw_mean: 0.7590
+      C2_aia_mean: 0.8513
+      C2_aia_std: 0.0104
+      C2_fgt10_mean: 0.1028
+      C2_route10_mean: 0.7791
+      C2_oracle10_mean: 0.9557
+      C4_t10_clean_mean: 0.7598
+      C4_t10_clean_std: 0.0040
+      C4_t10_raw_mean: 0.7600
+      C4_aia_mean: 0.8520
+      C4_aia_std: 0.0116
+      C4_fgt10_mean: 0.1015
+      C4_route10_mean: 0.7786
+      C4_oracle10_mean: 0.9595
+      paired_C4_minus_C2_t10_mean: 0.0010
+      paired_C4_minus_C2_t10_std: 0.0065
+      paired_C4_minus_C2_t10_p: 0.7405
+
+  JCLR-MULTISEED-FEWREL:
+    title: "FewRel 10-task Full locked 5 evaluation seeds [2121..2521] (IDQ1536 + ep10 + DROP03 C2 & C4)"
+    status: verified_completed_5seed
+    config: configs/jclr/track_b/jclr_c2_fewrel_10task_seed2021.yaml
+    notebook: notebooks/jclr_multiseed_fewrel_seed2121_2521.ipynb
+    bundle_sha256: 633aba320bd7a0c6bfd9b6c38a0ca1571c082f90171d78389a26e241c3c5bad8
+    seeds: [2121, 2221, 2321, 2421, 2521]
+    max_tasks: 10
+    key_results:
+      C2_t10_clean_mean: 0.8440
+      C2_t10_clean_std: 0.0015
+      C2_t10_raw_mean: 0.8439
+      C2_aia_mean: 0.9039
+      C2_aia_std: 0.0072
+      C2_fgt10_mean: 0.0771
+      C2_route10_mean: 0.8578
+      C2_oracle10_mean: 0.9677
+      C4_t10_clean_mean: 0.8444
+      C4_t10_clean_std: 0.0008
+      C4_t10_raw_mean: 0.8444
+      C4_aia_mean: 0.9035
+      C4_aia_std: 0.0074
+      C4_fgt10_mean: 0.0771
+      C4_route10_mean: 0.8590
+      C4_oracle10_mean: 0.9673
+      paired_C4_minus_C2_t10_mean: 0.0005
+      paired_C4_minus_C2_t10_std: 0.0015
+      paired_C4_minus_C2_t10_p: 0.5202
+
+  JCLR-C0:
+    title: "No replay control (gamma=0.0)"
+    status: config_ready
+    config: configs/jclr/track_b/jclr_c0_fewrel_10task_seed2021.yaml
+
+  JCLR-C1:
+    title: "Independent Gaussian matched marginals (gamma=0.0)"
+    status: config_ready
+    config: configs/jclr/track_b/jclr_c1_fewrel_10task_seed2021.yaml
+
+  JCLR-C2:
+    title: "Independent Gaussian matched marginals + Coupled JS (gamma=0.1)"
+    status: config_ready
+    config: configs/jclr/track_b/jclr_c2_fewrel_10task_seed2021.yaml
+
+  JCLR-C3:
+    title: "Paired conditional generator + Additive CE null (gamma=0.0)"
+    status: config_ready
+    config: configs/jclr/track_b/jclr_c3_fewrel_10task_seed2021.yaml
+
+  JCLR-C4:
+    title: "Primary JCLR-CRE: Paired conditional + Coupled JS (gamma=0.1)"
+    status: config_ready
+    config: configs/jclr/track_b/jclr_c4_fewrel_10task_seed2021.yaml
+
+  JCLR-C5:
+    title: "Within-class shuffled C4 draws + Coupled JS (gamma=0.1)"
+    status: config_ready
+    config: configs/jclr/track_b/jclr_c5_fewrel_10task_seed2021.yaml
+
+  JCLR-C6:
+    title: "Within-class shuffled C4 draws + Additive CE null (gamma=0.0)"
+    status: config_ready
+    config: configs/jclr/track_b/jclr_c6_fewrel_10task_seed2021.yaml
+
+  JCLR-C7:
+    title: "Diagonal Gaussian byte-efficiency control + Coupled JS (gamma=0.1)"
+    status: config_ready
+    config: configs/jclr/track_b/jclr_c7_fewrel_10task_seed2021.yaml
+
+  JCLR-C8:
+    title: "Closed-form Ridge analytic classifier from aggregate moments"
+    status: config_ready
+    config: configs/jclr/track_b/jclr_c8_fewrel_10task_seed2021.yaml
+
+  JCLR-C9:
+    title: "Task-pooled independent covariance control (WAVE++-inspired, gamma=0.1)"
+    status: config_ready
+    config: configs/jclr/track_b/jclr_c9_fewrel_10task_seed2021.yaml

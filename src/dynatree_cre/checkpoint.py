@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import random
+from tempfile import NamedTemporaryFile
 from pathlib import Path
 from typing import Any
 
@@ -64,6 +65,8 @@ def save_dynatree_checkpoint(
     run_id: str,
     matrices_state: dict[str, Any] | None = None,
     stage_records: list[dict[str, Any]] | None = None,
+    *,
+    write_checksum: bool = False,
 ) -> Path:
     """Persist full resumable state without storing raw historical training samples."""
     ckpt_dir = output_dir / "checkpoints" / f"after_T{completed_task_id + 1}"
@@ -82,7 +85,24 @@ def save_dynatree_checkpoint(
         "stage_records": stage_records or [],
     }
     ckpt_path = ckpt_dir / "state.pt"
-    torch.save(payload, ckpt_path)
+    if write_checksum:
+        # Publish a complete checkpoint before publishing its integrity marker.
+        # A stale/missing marker forces recovery from the previous completed task.
+        marker = ckpt_path.with_suffix(".sha256")
+        with NamedTemporaryFile(dir=ckpt_dir, prefix=".state-", delete=False) as handle:
+            temp_path = Path(handle.name)
+        try:
+            with temp_path.open("wb") as handle:
+                torch.save(payload, handle)
+            digest = file_sha256(temp_path)
+            marker.unlink(missing_ok=True)
+            temp_path.replace(ckpt_path)
+            temp_path.write_text(digest + "\n", encoding="ascii")
+            temp_path.replace(marker)
+        finally:
+            temp_path.unlink(missing_ok=True)
+    else:
+        torch.save(payload, ckpt_path)
     return ckpt_path
 
 
@@ -100,6 +120,7 @@ def load_dynatree_checkpoint(
     cur_cfg = config.to_dict()
     defaults_compat = {
         "prototype": {
+            "support_weight_tau": 4.0,
             "retrieval_similarity_space": None,
             "description_weight": 0.25,
             "use_analytic_retrieval": False,
@@ -115,6 +136,29 @@ def load_dynatree_checkpoint(
             "query_adapter_lr": 1.0e-3,
             "query_adapter_temperature": 0.1,
             "query_adapter_drift_weight": 5.0,
+        },
+        "prompt": {
+            "semantic_init_eta": 0.01,
+            "cluster_prompt_weight": 1.0,
+            "cluster_parent_mode": "hard",
+            "cluster_parent_top_k": 1,
+            "cluster_parent_temperature": 0.2,
+            "freeze_old_parent_mixtures": True,
+            "leaf_prompt_dropout": 0.0,
+        },
+        "loss": {
+            "candidate_margin_weight": 0.0,
+            "candidate_margin": 0.10,
+            "candidate_margin_strategy": "hardest_1",
+            "candidate_margin_focal_gamma": 2.0,
+            "leaf_l2_lambda": 0.0,
+            "leaf_decorr_lambda": 0.0,
+            "leaf_decorr_target": "parent",
+        },
+        "classifier": {
+            "ncm_aggregation": "inherit",
+            "ncm_shrinkage_alpha": 0.0,
+            "ncm_shrinkage_target": "cluster",
         },
         "routing": {
             "cluster_size_eta": 0.0,

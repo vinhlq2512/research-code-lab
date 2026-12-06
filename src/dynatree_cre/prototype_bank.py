@@ -20,6 +20,38 @@ def l2_normalize_np(vec: np.ndarray, eps: float = 1e-12) -> np.ndarray:
     return (arr / norm).astype(np.float32)
 
 
+PROTOTYPE_AGGREGATIONS = ("mean", "after_mean", "weighted_support")
+
+
+def aggregate_support_prototype(
+    vectors: torch.Tensor,
+    *,
+    aggregation: str = "mean",
+    support_weight_tau: float = 4.0,
+) -> torch.Tensor:
+    """Aggregate [N, D] support features into a unit-norm [D] prototype without storing instances."""
+    if aggregation not in PROTOTYPE_AGGREGATIONS:
+        raise ValueError(f"Unsupported prototype aggregation: {aggregation}")
+    if vectors.ndim != 2 or vectors.size(0) == 0:
+        raise ValueError(f"Expected non-empty 2D support vectors, got {tuple(vectors.shape)}.")
+
+    feats = vectors.detach().float()
+    if aggregation == "after_mean":
+        mean_vec = feats.mean(dim=0)
+        return F.normalize(mean_vec, p=2, dim=-1, eps=1e-12)
+
+    norm_feats = F.normalize(feats, p=2, dim=-1, eps=1e-12)
+    base_mean = norm_feats.mean(dim=0)
+    base_unit = F.normalize(base_mean, p=2, dim=-1, eps=1e-12)
+    if aggregation == "mean" or feats.size(0) == 1:
+        return base_unit
+
+    cos_to_mean = torch.mv(norm_feats, base_unit)
+    weights = F.softmax(float(support_weight_tau) * cos_to_mean, dim=0)
+    weighted_mean = (weights.unsqueeze(1) * norm_feats).sum(dim=0)
+    return F.normalize(weighted_mean, p=2, dim=-1, eps=1e-12)
+
+
 @dataclass
 class RelationPrototype:
     """Persistent relation-level prototype metadata (zero raw samples stored)."""
@@ -72,12 +104,16 @@ class SemanticPrototypeBank:
         representation_strategy: str = "entity_pair",
         similarity_space: str = "t1_centered_cosine",
         retrieval_similarity_space: str | None = None,
+        aggregation: str = "mean",
+        support_weight_tau: float = 4.0,
     ) -> None:
         self.rep_dim = int(rep_dim)
         self.encoder_version = encoder_version
         self.representation_strategy = representation_strategy
         self.similarity_space = similarity_space
         self.retrieval_similarity_space = retrieval_similarity_space
+        self.aggregation = aggregation
+        self.support_weight_tau = float(support_weight_tau)
         self.prototypes: dict[int, RelationPrototype] = {}
         self.anchor_mean: np.ndarray | None = None
         self.t1_raw_anchor_mean: np.ndarray | None = None
@@ -131,9 +167,12 @@ class SemanticPrototypeBank:
             if torch.isnan(q_tensor).any() or torch.isinf(q_tensor).any():
                 raise ValueError(f"NaN/Inf in query vectors for relation {rel_id}.")
 
-            norm_q = F.normalize(q_tensor, p=2, dim=-1, eps=1e-12)
-            mean_vec = norm_q.mean(dim=0).numpy()
-            sample_proto = l2_normalize_np(mean_vec)
+            proto_t = aggregate_support_prototype(
+                q_tensor,
+                aggregation=self.aggregation,
+                support_weight_tau=self.support_weight_tau,
+            )
+            sample_proto = l2_normalize_np(proto_t.numpy())
             if (
                 relation_descriptions is not None
                 and rel_id in relation_descriptions
@@ -289,6 +328,8 @@ class SemanticPrototypeBank:
             "representation_strategy": self.representation_strategy,
             "similarity_space": self.similarity_space,
             "retrieval_similarity_space": self.retrieval_similarity_space,
+            "aggregation": self.aggregation,
+            "support_weight_tau": self.support_weight_tau,
             "anchor_mean": self.anchor_mean.tolist() if self.anchor_mean is not None else None,
             "t1_raw_anchor_mean": (
                 self.t1_raw_anchor_mean.tolist() if self.t1_raw_anchor_mean is not None else None
@@ -305,6 +346,8 @@ class SemanticPrototypeBank:
             representation_strategy=str(data["representation_strategy"]),
             similarity_space=str(data["similarity_space"]),
             retrieval_similarity_space=data.get("retrieval_similarity_space"),
+            aggregation=str(data.get("aggregation", "mean")),
+            support_weight_tau=float(data.get("support_weight_tau", 4.0)),
         )
         anchor = data.get("anchor_mean")
         t1_anchor = data.get("t1_raw_anchor_mean")
