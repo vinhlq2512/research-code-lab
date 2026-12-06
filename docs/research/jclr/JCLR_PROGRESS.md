@@ -66,4 +66,8 @@
   - `C2`: `T10 Clean = 75.87% ± 0.69%` (`Raw = 75.90% ± 0.67%`, `AIA = 85.13% ± 1.04%`, `Fgt = 10.28% ± 0.62%`, `Route = 77.91% ± 0.54%`, `Oracle = 95.57% ± 1.32%`, `185.4 MiB`).
   - `C4`: `T10 Clean = 75.98% ± 0.40%` (`Raw = 76.00% ± 0.39%`, `AIA = 85.20% ± 1.16%`, `Fgt = 10.15% ± 0.51%`, `Route = 77.86% ± 0.48%`, `Oracle = 95.95% ± 1.11%`, `245.4 MiB`).
   - Paired `C4 − C2`: `+0.10% ± 0.65%` (`t = 0.355, p = 0.7405`, statistically indistinguishable; `C4` exhibits tighter cross-seed `std` `0.40%` vs `0.69%` while `C2` uses `24.5%` less memory). Next gate: **FewRel 5-seed `[2121..2521]`** (`jclr_multiseed_fewrel_seed2121_2521.ipynb`).
+- **Phase 4b / FewRel 5-Seed Locked Evaluation (`jclr_multiseed_fewrel_results.zip`, `633aba32...`, `420-shot`, `[2121..2521]`):**
+  - `C2`: `T10 Clean = 84.40% ± 0.15%` (`Raw = 84.39% ± 0.14%`, `AIA = 90.39% ± 0.72%`, `Fgt = 7.71% ± 0.27%`, `Route = 85.78% ± 0.33%`, `Oracle = 96.77% ± 0.47%`, `NLL = 0.886 ± 0.011`, `ECE = 0.048 ± 0.004`, `370.8 MiB`).
+  - `C4`: `T10 Clean = 84.44% ± 0.08%` (`Raw = 84.44% ± 0.08%`, `AIA = 90.35% ± 0.74%`, `Fgt = 7.71% ± 0.20%`, `Route = 85.90% ± 0.29%`, `Oracle = 96.73% ± 0.45%`, `NLL = 0.885 ± 0.012`, `ECE = 0.051 ± 0.004`, `490.8 MiB`).
+  - Both `C4` (`84.44%`) and `C2` (`84.40%`) outperform `WAVE-CRE` (`~78.7%`) and `WAVE++` (`~82.5%`) on every seed (`min = 84.18%`), with paired `C4 − C2 = +0.05% ± 0.15%` (`t = 0.704, p = 0.5202`, `Route` `+0.12%`, `p = 0.089`). **All Track B 5-seed gates complete.**
 - **External Literature Line-Level Audit:** `WAVE++`, `HiDe-Prompt`, `SLCA`, `EoE`, `FeCAM`, `AdaGauss` lack local source clones and `AGR` has no indexed public repo; thesis novelty claims remain strictly provisional.

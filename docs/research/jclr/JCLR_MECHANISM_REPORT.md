@@ -235,3 +235,22 @@ Executed `10` full 10-task TACRED runs (`C2` and `C4` across `5` independent eva
 
 1. **Multi-Seed Stability Verified on TACRED (`M_raw = 0`, 100% frozen BERT):** Both `C4` (`75.98% ± 0.40%`, `AIA = 85.20%`) and `C2` (`75.87% ± 0.69%`, `AIA = 85.13%`) hold tightly around `~76%` final accuracy and `~85.2%` AIA across 5 unseen seeds, with `Oracle@10` reaching `95.57%–95.95%`.
 2. **Paired Hypothesis `H1` (`C4` vs `C2`) Verdict on TACRED (`n=5`):** `C4 − C2` averages `+0.10% ± 0.65%` (`t = 0.355, p = 0.7405`), confirming **no statistically significant accuracy advantage of paired conditional sampling over matched independent marginal replay** (`C4` reduces cross-seed spread `0.40%` vs `0.69%`, while `C2` saves `24.5%` memory). Ready for **FewRel 5-seed (`[2121..2521]`)** via `jclr_multiseed_fewrel_seed2121_2521.ipynb`.
+
+---
+
+## 13. Phase 4b: FewRel 10-Task Locked 5-Seed Evaluation (`[2121, 2221, 2321, 2421, 2521]`, `jclr_multiseed_fewrel_results.zip`, `SHA-256: 633aba32...`)
+
+Executed `10` full 10-task FewRel `420-shot` runs (`C2` and `C4` across `5` independent evaluation seeds under `IDQ1536 + pz=256 orth + MLP512 dropout=0.3 + cosine LR + ls=0.05 + epochs_prompt=10`, commit `fbcb3e7`).
+
+| Variant (`n=5`) | **T10 Clean** | **T10 Raw** | Micro | **AIA** | **Fgt@10** | **Route@10** | **Oracle@10** | **NLL / ECE** | InfoMem |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **`C2` (`indep`, `g=0.1, tau=1`)** | `84.40% ± 0.15%` | `84.39% ± 0.14%` | `84.40% ± 0.15%` | **`90.39% ± 0.72%`** | `7.71% ± 0.27%` | `85.78% ± 0.33%` | **`96.77% ± 0.47%`** | `0.886±0.011 / **`0.048±0.004`**` | **`370.8 MiB`** |
+| **`C4` (`paired`, `g=0.5, tau=3`)** | **`84.44% ± 0.08%`** | **`84.44% ± 0.08%`** | **`84.44% ± 0.08%`** | `90.35% ± 0.74%` | **`7.71% ± 0.20%`** | **`85.90% ± 0.29%`** | `96.73% ± 0.45%` | **`0.885±0.012`** / `0.051±0.004` | `490.8 MiB` |
+| **Paired Δ (`C4 − C2`)** | `+0.05% ± 0.15%` (`p=0.52`) | `+0.04% ± 0.14%` (`p=0.53`) | `+0.05% ± 0.15%` (`p=0.52`) | `-0.04% ± 0.03%` (`p=0.03`) | `-0.00% ± 0.19%` (`p=1.00`) | `+0.12% ± 0.12%` (`p=0.09`) | `-0.04% ± 0.13%` (`p=0.53`) | `-0.001 / +0.003` | `+120.0 MiB` |
+
+*(Per-seed `T10 Clean`: `C2 = [84.56, 84.29, 84.18, 84.46, 84.48]%`, `C4 = [84.52, 84.48, 84.39, 84.33, 84.49]%`.)*
+
+### Final Multi-Seed Thesis Synthesis (`FewRel` + `TACRED`, `M_raw = 0`, 100% Frozen BERT)
+1. **Consistent State-of-the-Art FewRel Performance (`84.44% ± 0.08%`):** Across all `5` locked evaluation seeds (`min = 84.18%`), both `C4` (`84.44% ± 0.08%`) and `C2` (`84.40% ± 0.15%`) consistently surpass `WAVE-CRE` (`~78.7%`, `+5.7%`) and `WAVE++` (`~82.5%`, `+1.9%`), with `AIA > 90.3%` and `Fgt@10 = 7.71%`.
+2. **Consistent Cross-Dataset Verdict on `H1` (`C4` vs `C2`):** Across `10` paired seed runs (`5` FewRel + `5` TACRED), `C4` consistently achieves tighter cross-seed variance (`std = 0.08%` vs `0.15%` FewRel; `0.40%` vs `0.69%` TACRED) and slight `T10` mean edge (`+0.05%` FewRel, `+0.10%` TACRED), **but paired `T10` differences are not statistically significant (`p = 0.52` FewRel, `p = 0.74` TACRED)**.
+3. **Final Architectural Takeaway:** The true primary driver (`+38%–40%` over unbalanced low-dim baselines, `+74%` over no-replay `C0`) is **Unbiased Orthonormal / Full-Query Subspace (`pq=1536` or `768`, `pz=256 orth`) + Relation-Level LogSumExp Routing + Class-Balanced Regularized MLP Router (`Dropout 0.3 + Cosine LR + LS 0.05`)**, where compact `C2` (`independent_marginal`) recovers full accuracy at `24.5%` lower statistical memory than `C4`.

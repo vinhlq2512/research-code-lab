@@ -227,11 +227,32 @@ experiments:
 
   JCLR-MULTISEED-FEWREL:
     title: "FewRel 10-task Full locked 5 evaluation seeds [2121..2521] (IDQ1536 + ep10 + DROP03 C2 & C4)"
-    status: pending_colab_gpu
+    status: verified_completed_5seed
     config: configs/jclr/track_b/jclr_c2_fewrel_10task_seed2021.yaml
     notebook: notebooks/jclr_multiseed_fewrel_seed2121_2521.ipynb
+    bundle_sha256: 633aba320bd7a0c6bfd9b6c38a0ca1571c082f90171d78389a26e241c3c5bad8
     seeds: [2121, 2221, 2321, 2421, 2521]
     max_tasks: 10
+    key_results:
+      C2_t10_clean_mean: 0.8440
+      C2_t10_clean_std: 0.0015
+      C2_t10_raw_mean: 0.8439
+      C2_aia_mean: 0.9039
+      C2_aia_std: 0.0072
+      C2_fgt10_mean: 0.0771
+      C2_route10_mean: 0.8578
+      C2_oracle10_mean: 0.9677
+      C4_t10_clean_mean: 0.8444
+      C4_t10_clean_std: 0.0008
+      C4_t10_raw_mean: 0.8444
+      C4_aia_mean: 0.9035
+      C4_aia_std: 0.0074
+      C4_fgt10_mean: 0.0771
+      C4_route10_mean: 0.8590
+      C4_oracle10_mean: 0.9673
+      paired_C4_minus_C2_t10_mean: 0.0005
+      paired_C4_minus_C2_t10_std: 0.0015
+      paired_C4_minus_C2_t10_p: 0.5202
 
   JCLR-C0:
     title: "No replay control (gamma=0.0)"
